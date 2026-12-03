@@ -3,11 +3,16 @@
 > **Evidence-Backed PhD Advisor Intelligence & Lab Comparison Workbench**  
 > 面向 PhD 申请者的四层并发导师深度情报搜集与横向对比工作台 — 无需 GPU，全链路强制原始链接证据链，拒绝幻觉。
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-advisor--intel--agent.onrender.com-2563EB?style=flat-square)](https://advisor-intel-agent.onrender.com)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-advisor--intel--agent.onrender.com-2563EB?style=flat-square)](https://advisor-intel-agent.onrender.com/)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Async%20SSE-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React%20%2B%20Vite-Tailwind%20v4-38BDF8?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Single%20Container-2496ED?style=flat-square&logo=docker&logoColor=white)](Dockerfile)
+
+> ### 🚀 在线直接使用（无需部署，打开即用）
+> **👉 [https://advisor-intel-agent.onrender.com/](https://advisor-intel-agent.onrender.com/)**  
+> 输入导师姓名与学校（主页 URL 与个人背景均非必填），10–30 秒生成带原始链接证据链的调研报告、横向对比表与 PNG 分享卡片。  
+> *(托管于 Render 免费实例：若长时间无人访问，首次打开需等待约 30–50 秒冷启动唤醒。)*
 
 ---
 
@@ -20,9 +25,6 @@
 - 实验室经费即将到期，或者主页早已写明 `Not taking students`。
 
 **Advisor Intel Agent** 通过并发调用免费学术、科研经费、网页解析与开放搜索数据源，在 **10–30 秒内**自动汇总每位目标导师的多维真实情报，并输出带**可点击原始链接证据链**的结构化调研报告、横向对比 Matrix、组内核心学生画像以及可直接改写的英文套磁切入点。
-
-👉 **在线体验**：[https://advisor-intel-agent.onrender.com](https://advisor-intel-agent.onrender.com)  
-*(注：公开 Demo 托管在免费实例上，若长时间无人访问首次打开需等待约 30–50 秒冷启动唤醒。)*
 
 ---
 
