@@ -553,6 +553,8 @@ def _select_subpages(homepage_url: str, links: List[Tuple[str, str]], max_subpag
             if not same_host and page_type not in ("lab", "people"):
                 continue
             haystack = f"{anchor_text} {parsed.path}".lower()
+            if any(bad in haystack for bad in ("administration", "admin", "staff", "login", "privacy", "sitemap")):
+                continue
             if any(kw in haystack for kw in keywords):
                 if page_type not in seen_types:
                     chosen.append((page_type, norm_u))

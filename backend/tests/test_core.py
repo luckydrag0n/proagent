@@ -286,5 +286,31 @@ def test_v2_avatar_links_people_and_ssrf_guard():
         resp = client.get("/api/avatar-proxy", params={"url": "http://127.0.0.1:8000/secret.png"})
         assert resp.status_code == 400
 
+    # Verify Baidu Baike / Forbes are rejected and .edu.cn SJTU faculty page is prioritized
+    from app.collectors.homepage import _is_valid_homepage_candidate, _score_homepage_candidate
+
+    assert _is_valid_homepage_candidate("https://baike.baidu.com/en/item/Linfeng+Zhang/39946") is False
+    assert _is_valid_homepage_candidate("https://www.forbes.com/profile/zhang-linfeng-1/") is False
+    assert _is_valid_homepage_candidate("https://sai.sjtu.edu.cn/cn/facultydetails/zzjs/zhanglinfeng") is True
+
+    sjtu_score = _score_homepage_candidate(
+        "https://sai.sjtu.edu.cn/cn/facultydetails/zzjs/zhanglinfeng",
+        "专职教师 - 上海交通大学人工智能学院",
+        "",
+        "Linfeng Zhang",
+        "SJTU",
+        "Shanghai Jiao Tong University",
+    )
+    random_blog_score = _score_homepage_candidate(
+        "https://example.org/blog/linfeng-zhang",
+        "Random post about Zhang",
+        "",
+        "Linfeng Zhang",
+        "SJTU",
+        "Shanghai Jiao Tong University",
+    )
+    assert sjtu_score > random_blog_score + 6.0
+
+
 
 
