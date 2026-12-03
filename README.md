@@ -1,101 +1,115 @@
----
-title: Advisor Intel Agent
-emoji: 🎓
-colorFrom: blue
-colorTo: slate
-sdk: docker
-app_port: 7860
----
+# 🎓 Advisor Intel Agent
 
-# Advisor Intel Agent — PhD 导师深度情报搜集工作台
+> **Evidence-Backed PhD Advisor Intelligence & Lab Comparison Workbench**  
+> 面向 PhD 申请者的四层并发导师深度情报搜集与横向对比工作台 — 无需 GPU，全链路强制原始链接证据链，拒绝幻觉。
 
-无需 GPU 算力，一键并发采集免费学术/经费/网页/动态四层数据源，在数分钟内为每一位目标 PhD 导师生成**带严格原始链接证据链**的深度调研报告、横向对比表（Matrix）和可复制的套磁切入点（Cold Email Hooks）。
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-advisor--intel--agent.onrender.com-2563EB?style=flat-square)](https://advisor-intel-agent.onrender.com)
+[![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Async%20SSE-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React%20%2B%20Vite-Tailwind%20v4-38BDF8?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
+[![Docker](https://img.shields.io/badge/Docker-Single%20Container-2496ED?style=flat-square&logo=docker&logoColor=white)](Dockerfile)
 
 ---
 
-## 公网 0 元一键上线指南（无需买域名 / 服务器）
+## ✨ 为什么做这个项目？
 
-本仓库已内置前后端合一的多阶段 [Dockerfile](Dockerfile)（自动打包 React 前端并由 FastAPI 统一托管，默认监听 `7860` 端口、内置 IP 限流防刷与全局缓存共享）。
+在 PhD 申请与套磁阶段，手动翻几十位导师的 Google Scholar、实验室主页、NSF 经费和社区口碑往往耗时数周，且极易踩中信息不对称的坑：
+- 导师的经典高引论文是 4 年前的方向，**最近 18 个月研究重心已经彻底漂移**；
+- 看起来论文产出很高，实际 **70% 一作集中在 1–2 位资深博后手里**；
+- 导师近期去工业界大厂或创业公司担任高管，**指导精力大幅稀释**；
+- 实验室经费即将到期，或者主页早已写明 `Not taking students`。
 
-### 方式一：Hugging Face Spaces（免费、自带公网 HTTPS 网址，推荐）
+**Advisor Intel Agent** 通过并发调用免费学术、科研经费、网页解析与开放搜索数据源，在 **10–30 秒内**自动汇总每位目标导师的多维真实情报，并输出带**可点击原始链接证据链**的结构化调研报告、横向对比 Matrix、组内核心学生画像以及可直接改写的英文套磁切入点。
 
-1. 打开 [huggingface.co/new-space](https://huggingface.co/new-space)，填写 Space 名称（如 `advisor-intel`），**Space SDK 选择 `Docker` → `Blank`**，Hardware 保持免费的 `CPU basic`，点 **Create Space**。
-2. 进入新建 Space 的 **Settings → Variables and secrets → New secret**，填入以下 3 个 Secret（`LLM_BASE_URL` 与 `LLM_MODEL` 已在 Dockerfile 中默认配置为 DeepSeek）：
-   - `LLM_API_KEY` = 你的 DeepSeek Key（`sk-...`）
-   - `OPENALEX_API_KEY` = 你的 OpenAlex 免费 Key
-   - `TAVILY_API_KEY` = 你的 Tavily 免费 Key（`tvly-...`）
-   - *(可选 Variables)*：`RATE_LIMIT_PER_HOUR`（默认 `20`），`LLM_BASE_URL` / `LLM_MODEL`（如改用 Gemini/OpenAI 时覆盖）
-3. 将本仓库代码推送到你的 HF Space（任选其一）：
-   - **本地一条命令推过去**：
-     ```bash
-     git clone https://github.com/luckydrag0n/proagent.git
-     cd proagent
-     git push --force https://huggingface.co/spaces/<你的HF用户名>/<你的Space名> main:main
-     ```
-   - **或者配置自动同步**：在你的 GitHub 仓库 `Settings → Secrets and variables → Actions` 中，添加 Secret `HF_TOKEN`（HF Write Token）和 Variable `HF_SPACE_REPO`（格式 `你的HF用户名/advisor-intel`），以后每次推送到 `main` 会自动触发 `.github/workflows/sync-hf-space.yml` 同步上线！
-4. 等待约 2–3 分钟 Docker 构建完成，即可拿到永久免费的公网访问链接 `https://huggingface.co/spaces/<你的HF用户名>/<你的Space名>`。
-
-### 方式二：Render（直连 GitHub，连命令行都不用）
-
-1. 登录 [render.com](https://render.com) → **New + → Blueprint**，直接选择你的 GitHub 仓库 `luckydrag0n/proagent`。
-2. Render 会自动读取 [render.yaml](render.yaml)，在弹窗里填入你的 `LLM_API_KEY`、`OPENALEX_API_KEY`、`TAVILY_API_KEY`，点 **Apply**。
-3. 构建完成后自动获得 `https://advisor-intel-agent.onrender.com` 公网网址。
+👉 **在线体验**：[https://advisor-intel-agent.onrender.com](https://advisor-intel-agent.onrender.com)  
+*(注：公开 Demo 托管在免费实例上，若长时间无人访问首次打开需等待约 30–50 秒冷启动唤醒。)*
 
 ---
 
-## 核心特性
+## 🔍 核心特性
 
-1. **四层异步并发数据管线（单层失败自动降级，绝不中断）**
-   - **Layer 1 学术活跃度与研究转向**：OpenAlex API（主）+ arXiv API（近 6–24 个月最新预印本补充/兜底）+ Semantic Scholar（备用）。确定性计算总引用/h-index、近 24 月论文、历史高引代表作与新作对比素材，以及**学生一作分布结构**（内置字母序署名检测，避免理论 CS/数学误判）。
-   - **Layer 2 科研经费与招生底气**：美国 NSF Award Search 官方公开 API（同时查 PI 与 Co-PI），计算 Active Grants 数量、总金额、最晚到期时间与 Funding Runway，并显式标注 NSF 覆盖边界。
-   - **Layer 3 实验室生态与主页抓取**：支持手动提供主页 URL 或自动搜索定位；通过 Firecrawl → Jina Reader (`r.jina.ai`) → 本地 `httpx + BeautifulSoup + html2text` 三级回退抓取主页，并自动嗅探 `Lab / People / Alumni / Prospective` 最多 4 个核心页面，定向抽取招生声明与 Sponsors/Gift 资助信息。
-   - **Layer 4 暗流动态与双聘舆情**：优先使用 Tavily Search API，未配置 Key 时零配置自动回退 `ddgs`（原 `duckduckgo-search`），排查工业界兼职/创业高管、跳槽换校及 Reddit / X 讨论。
-2. **程序化防幻觉证据链（Evidence Pool）**
-   - 所有采集结果先进入编号证据池（`[E1]`, `[E2]`, ...），绑定不可伪造的真实 URL。
-   - LLM 汇总时只能引用证据池中存在的编号，后端校验并回填真实链接，从机制上杜绝编造 URL；缺失信息明确标注“未检索到公开记录”。
-3. **个性化匹配与科研工作台 UI**
-   - 输入个人研究背景后自动生成 **Research Fit 评分（1–10 分）**、Green/Red Flags 与锚定近 12–18 月论文的英文 **Cold Email Hooks**。
-   - 支持单人深度调研、批量粘贴 / CSV 上传、SSE 实时抓取进度流、可排序/筛选的横向对比 Matrix、单导师详情抽屉（支持纠错重跑）、以及一键导出 **Markdown 报告 / CSV 对比表**。
-   - 本地 SQLite 缓存：分离原始抓取缓存（默认 TTL 7 天）与报告记录，修改个人背景时可秒级复用原始数据重新匹配。
+### 1. 四层异步并发数据管线（单层异常自动降级）
+| 数据层 | 数据源（主用 → 自动兜底） | 提取的高价值信号 |
+| :--- | :--- | :--- |
+| **Layer 1 · 学术与转向** | OpenAlex API → Semantic Scholar + arXiv | 总引用、h-index、近 24 个月新论文、历史高引 vs. 近期新作对比、**学生一作分布结构**（内置理论 CS/数学字母序署名检测） |
+| **Layer 2 · 经费余粮** | 美国 NSF Award Search 官方 API（PI + Co-PI） | 未结题 Active Grants 数量、资助总金额、最晚到期时间与 Funding Runway；**非美国高校自动跳过避免误报** |
+| **Layer 3 · 主页与生态** | Firecrawl → Jina Reader → 本地 HTML 解析 | 多候选自动发现主页与 `Lab / People / Alumni / Prospective` 子页面；提取**导师真实头像**、**全套学术外链（个人/Lab/Scholar/GitHub/X/邮箱）**、显式招生声明与赞助商 |
+| **Layer 4 · 暗流与动态** | Tavily Search → `ddgs` 零配置兜底 | 强院校关联校验的工业界双聘/创业动态、跳槽新闻与 Reddit (`r/gradadmissions`) / X 讨论，**自动拦截中文拼音同名高管干扰** |
+
+### 2. 程序化防幻觉证据链（Anti-Hallucination Evidence Pool）
+- 所有四层采集事实先进入编号证据池（`[E1]`, `[E2]`, ...），绑定不可伪造的原始 URL。
+- LLM 生成严格 Pydantic JSON 时只能引用证据池编号，后端逐条校验并自动回填真实链接，从机制上杜绝编造 URL；公开记录缺失的字段严格标注「未检索到公开记录」。
+
+### 3. 科研级工作台与一键导出
+- **单人深度调研 & 批量 CSV 导入**：支持一次性并发调研多位导师，SSE 实时推送各层采集进度灯。
+- **个性化 Research Fit & 套磁切入点**：可选输入个人研究背景，生成 1–10 分匹配评估、Green/Red Flags，以及锚定近 12–18 月真实论文的英文 **Cold Email Hooks**。
+- **组内明星学生与研究转向可视化**：交叉匹配近两年高频一作与 `People` 页面，展示组内核心学生卡片、`历史 → 近期` 方向演变标签及导师职级/组规模画像。
+- **多格式导出**：一键导出单人 **Markdown 报告**、多人 **UTF-8 CSV 对比表**，以及 2x 高清 **PNG 导师情报分享卡片**。
+- **本地 SQLite 双层缓存**：分离原始抓取缓存与合成报告，修改个人研究背景时秒级复用原始数据重新匹配。
 
 ---
 
-## 快速开始
+## 🏗️ 系统架构
 
-### 1. 配置 `.env`
+```text
+Input: Advisor List (Name + Institution + Optional URL) + Optional Applicant Background
+  │
+  ▼ Stage 0: Entity Normalization (150+ Global University Aliases) & SQLite Cache Check
+  │
+  ▼ Stage 1: Concurrent 4-Layer Async Collectors (Real-time SSE Progress Stream)
+  ├── L1 Academic      ── OpenAlex / Semantic Scholar / arXiv + Authorship Concentration
+  ├── L2 Funding       ── US NSF Award Search (PI & Co-PI) [Auto-skipped for non-US]
+  ├── L3 Homepage/Lab  ── Multi-candidate Discovery + Avatar/Links/People Sniffer
+  └── L4 Web Signals   ── Tavily / ddgs + Strict Target-Institution Namesake Filter
+  │
+  ▼ Stage 2: Numbered EvidencePool [E1..En] + OpenAI-Compatible Structured Synthesis
+  │          (Deterministic URL Hydration + Zero-Hallucination Validation)
+  │
+  ▼ Stage 3: SQLite Persistence → Sortable Matrix / Detail Drawer / MD · CSV · PNG Export
+```
+
+---
+
+## 🚀 快速开始（本地运行）
+
+### 环境要求
+- Python `3.11+`
+- Node.js `20+`
+
+### 1. 克隆项目并配置环境变量
 
 ```bash
+git clone https://github.com/luckydrag0n/proagent.git
+cd proagent
 cp .env.example .env
 ```
 
-编辑 `.env`：
-- **最低运行要求**：只需填入一个 OpenAI-compatible 的 `LLM_API_KEY`（支持 OpenAI、DeepSeek、Gemini、OpenRouter 等，`.env.example` 内已附各家预设配置）。
-- **即使不填 `LLM_API_KEY`**：系统也会自动降级为确定性规则汇总模式，依然完整展示四层真实采集数据与证据链。
+编辑 `.env`，**仅需配置一个 OpenAI-compatible 的 `LLM_API_KEY` 即可运行**（支持 DeepSeek、OpenAI、Google Gemini、OpenRouter 或本地兼容服务；即使留空也会自动降级为确定性规则汇总模式）：
 
-#### 强烈建议注册的免费 API（无需信用卡，体验质变）
+```env
+# 示例：使用 DeepSeek（性价比高、原生兼容 OpenAI 接口）
+LLM_API_KEY=sk-your-key
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_MODEL=deepseek-chat
 
-| 服务 | 免费额度（2026） | 注册地址 | 说明 |
-| :--- | :--- | :--- | :--- |
-| **OpenAlex** | **\$1 / 天** 独立额度（无 Key 共享 IP 仅 \$0.10/天） | [openalex.org](https://openalex.org/) | 2026 年 2 月起 OpenAlex 已废弃 `mailto` polite pool，全面切换为免费 API Key；强烈建议 30 秒免费注册填入 `OPENALEX_API_KEY` |
-| **Tavily** | **1,000 credits / 月**（Researcher 免费档） | [app.tavily.com](https://app.tavily.com/) | 比免 Key 的 `ddgs` 稳定得多，大幅提升主页自动发现与 Reddit/X 暗流检索召回率 |
-| **Jina Reader** | 免 Key 20 RPM（可选注册拿 `JINA_API_KEY` 提速） | [jina.ai/reader](https://jina.ai/reader/) | 云服务器 IP 若被匿名限流，后端已内置本地 HTML 解析自动兜底 |
-| **NSF / arXiv** | 完全公开免 Key | — | 开箱即用 |
+# 强烈推荐配置的免费增强 Key（均无需信用卡）
+OPENALEX_API_KEY=   # https://openalex.org/ 免费注册即享 $1/天独立额度
+TAVILY_API_KEY=     # https://app.tavily.com/ 免费档 1,000 credits/月
+```
 
-### 2. 启动后端（Python 3.11+）
+### 2. 启动后端（FastAPI）
 
 ```bash
 cd backend
 python3 -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-后端健康检查：`http://localhost:8000/api/health`
+### 3. 启动前端（React + Vite）
 
-### 3. 启动前端（Node.js 20+）
-
-另开一个终端：
+另开一个终端窗口：
 
 ```bash
 cd frontend
@@ -103,40 +117,101 @@ npm install
 npm run dev
 ```
 
-浏览器打开 `http://localhost:5173` 即可使用。
+打开浏览器访问 `http://localhost:5173` 即可使用。
 
 ---
 
-## 单独验证四层采集器与单元测试
+## 🐳 Docker 与云端一键部署
+
+仓库内置前后端合一的多阶段 [Dockerfile](Dockerfile)（自动构建 React 静态产物并由 FastAPI 统一托管，内置单 IP 每小时限流防刷与全局缓存共享）。
+
+### 本地 Docker 运行
 
 ```bash
-# 使用真实 CS 教授测试 4 个异步采集器
-backend/.venv/bin/python backend/scripts/verify_collectors.py "Aviral Kumar" "CMU"
-backend/.venv/bin/python backend/scripts/verify_collectors.py "Sergey Levine" "UC Berkeley"
+docker build -t advisor-intel-agent .
+docker run -p 7860:7860 --env-file .env advisor-intel-agent
+```
 
+随后访问 `http://localhost:7860`。
+
+### Render 一键部署（Blueprint）
+
+1. Fork 本仓库并在 [Render](https://render.com) 选择 **New + → Blueprint**，关联你的仓库。
+2. Render 会自动读取 [render.yaml](render.yaml)，在环境变量面板填入 `LLM_API_KEY`（及可选的 `OPENALEX_API_KEY`、`TAVILY_API_KEY`、`ADMIN_TOKEN`）即可完成上线。
+
+---
+
+## ⚙️ 环境变量说明
+
+| 变量名 | 必填 | 默认值 | 说明 |
+| :--- | :---: | :--- | :--- |
+| `LLM_API_KEY` | 推荐 | 空 | OpenAI-compatible 模型密钥（留空时自动降级为规则汇总模式） |
+| `LLM_BASE_URL` | 否 | `https://api.openai.com/v1` | 模型接口地址（Docker 默认为 `https://api.deepseek.com/v1`） |
+| `LLM_MODEL` | 否 | `gpt-4o-mini` | 模型名称（Docker 默认为 `deepseek-chat`） |
+| `OPENALEX_API_KEY` | 推荐 | 空 | OpenAlex 免费账号密钥（\$1/天独立额度，避免共享 IP 429） |
+| `TAVILY_API_KEY` | 推荐 | 空 | Tavily 免费搜索密钥（1,000 次/月，未配置时回退 `ddgs`） |
+| `JINA_API_KEY` | 否 | 空 | Jina Reader 提速密钥（未配置时自动回退本地 HTML 解析） |
+| `FIRECRAWL_API_KEY` | 否 | 空 | 可选网页解析增强 |
+| `RATE_LIMIT_PER_HOUR` | 否 | `20` | 公网部署单 IP 每小时调研上限（设为 `0` 关闭限流） |
+| `MAX_BATCH_SIZE` | 否 | `15` | 单次批量提交最大导师数 |
+| `ADMIN_TOKEN` | 否 | 空 | 设置后解锁私有搜索统计看板 `/api/admin/dashboard?token=...` |
+
+---
+
+## 🧪 测试与采集器验证
+
+```bash
 # 运行后端单元测试
 PYTHONPATH=backend backend/.venv/bin/pytest backend/tests/ -v
+
+# 单独测试四层采集器（支持传入任意教授姓名与学校）
+backend/.venv/bin/python backend/scripts/verify_collectors.py "Kaiming He" "MIT"
 ```
 
 ---
 
-## 项目结构
+## 📂 目录结构
 
 ```text
 proagent/
+├── Dockerfile                   # 前后端合一生产级多阶段镜像
+├── render.yaml                  # Render Blueprint 一键部署配置
 ├── .env.example                 # 环境变量与模型预设模板
 ├── backend/
 │   ├── requirements.txt
 │   ├── app/
-│   │   ├── main.py              # FastAPI 入口与生命周期
-│   │   ├── config.py            # Pydantic Settings
-│   │   ├── schemas.py           # 全链路强类型 Pydantic 模型
-│   │   ├── db.py                # SQLite 异步缓存 (raw_intel_cache + advisor_reports)
-│   │   ├── exporters.py         # Markdown 报告 & UTF-8 BOM CSV 对比表导出
-│   │   ├── collectors/          # 四层异步采集器 (openalex, nsf, homepage, web_signals)
-│   │   ├── agent/               # 编号证据池、LLM 结构化汇总、SSE 并发管线
-│   │   └── routers/advisors.py  # REST + SSE 流式 API
+│   │   ├── main.py              # FastAPI 入口与 SPA 静态托管
+│   │   ├── config.py            # Pydantic Settings 配置管理
+│   │   ├── schemas.py           # 四层数据、证据池与结构化报告模型
+│   │   ├── db.py                # SQLite 异步缓存与搜索统计层
+│   │   ├── rate_limit.py        # 滑动窗口 IP 防刷限流
+│   │   ├── exporters.py         # Markdown 报告 & UTF-8 BOM CSV 导出
+│   │   ├── collectors/          # OpenAlex/arXiv、NSF、Homepage/Avatar、Web Signals
+│   │   ├── agent/               # 编号证据池校验、LLM 汇总、异步 SSE 管线
+│   │   └── routers/advisors.py  # REST / SSE / Avatar Proxy / Admin Analytics API
 │   ├── scripts/verify_collectors.py
 │   └── tests/test_core.py
-└── frontend/                    # React + Vite + TypeScript + Tailwind CSS
+└── frontend/                    # React + TypeScript + Vite + Tailwind CSS v4
+    └── src/
+        ├── api/client.ts
+        ├── types/advisor.ts
+        └── components/          # InputPanel, ProgressFeed, CompareTable, AdvisorDrawer, ShareCardModal
 ```
+
+---
+
+## 🗺️ Roadmap
+
+- [x] 四层并发采集与优雅降级（OpenAlex / arXiv / NSF / Jina+Local / Tavily+ddgs）
+- [x] 编号证据池程序化防幻觉与中文拼音同名消歧
+- [x] 导师头像、全套学术外链、组内明星学生与研究转向标签
+- [x] Markdown / CSV / 2x PNG 情报卡片导出
+- [ ] 基于单导师证据链的多轮对话追问 & 一键生成完整英文套磁邮件
+- [ ] NIH RePORTER / 欧洲 ERC 等更多科研经费数据库支持
+- [ ] 云端持久化数据库适配（Supabase / Turso）
+
+---
+
+## ⚠️ Disclaimer
+
+本工具所有分析均基于公开可访问的学术数据库、联邦经费记录及个人/实验室公开主页。由于学术数据库可能存在同名合并或更新延迟，请在正式套磁与申请前点击报告中的原始证据链接进行二次核实。

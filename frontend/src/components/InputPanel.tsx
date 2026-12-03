@@ -202,13 +202,14 @@ export const InputPanel: React.FC<InputPanelProps> = ({
               <div>
                 <label htmlFor="advisor-inst" className="mb-1 block text-xs font-medium text-slate-700">
                   学校 / 机构 <span className="text-rose-500">*</span>
+                  <span className="ml-1 font-normal text-slate-400">冷门校建议填英文全称</span>
                 </label>
                 <input
                   id="advisor-inst"
                   type="text"
                   value={singleInst}
                   onChange={(e) => setSingleInst(e.target.value)}
-                  placeholder="简称或全称，如: MIT / Stanford / SJTU"
+                  placeholder="常见简称或英文全称，如: MIT / SJTU / University of Edinburgh"
                   className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
                 />
               </div>

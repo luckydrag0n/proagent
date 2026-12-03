@@ -11,6 +11,7 @@ import httpx
 
 from app.collectors.normalizer import (
     institution_similarity,
+    is_unexpanded_abbreviation,
     normalize_institution,
     person_name_matches,
 )
@@ -605,6 +606,12 @@ async def collect_academic(
         oa_data, oa_err = await _fetch_openalex(client, name, inst_norm, openalex_id=openalex_id)
         arxiv_papers = await _fetch_arxiv_recent(client, name)
 
+        abbr_tip = (
+            "；提示：检测到输入的学校名称可能为未收录简称/中文名，建议改用学校英文全称重新检索以提升精准度"
+            if is_unexpanded_abbreviation(institution, inst_norm)
+            else ""
+        )
+
         if oa_data is not None:
             profile_anchor = oa_data.recent_papers_24m + oa_data.top_cited_papers
             safe_arxiv = _filter_arxiv_for_profile(arxiv_papers, name, profile_anchor)
@@ -614,6 +621,8 @@ async def collect_academic(
                     oa_data.provider_used.append("arxiv")
             if len(arxiv_papers) > len(safe_arxiv):
                 oa_data.message += f"（已过滤 {len(arxiv_papers) - len(safe_arxiv)} 篇疑似同名学者 arXiv 论文）"
+            if oa_data.match_confidence in ("low", "unknown") and abbr_tip:
+                oa_data.message += abbr_tip
             oa_data.authorship = analyze_authorship(name, oa_data.recent_papers_24m)
             return oa_data
 
@@ -626,6 +635,8 @@ async def collect_academic(
                 s2_data.recent_papers_24m = _merge_papers(s2_data.recent_papers_24m, safe_arxiv)
                 s2_data.provider_used.append("arxiv")
             s2_data.message = f"{oa_err or 'OpenAlex 降级'}；已使用 Semantic Scholar + arXiv 补充"
+            if s2_data.match_confidence in ("low", "unknown") and abbr_tip:
+                s2_data.message += abbr_tip
             s2_data.authorship = analyze_authorship(name, s2_data.recent_papers_24m)
             return s2_data
 
@@ -635,7 +646,7 @@ async def collect_academic(
             return AcademicData(
                 status="degraded",
                 provider_used=["arxiv"],
-                message=f"{oa_err or 'OpenAlex 暂不可用'}；已降级使用 arXiv 近 24 个月预印本数据（注意：重名学者可能混入，建议核对论文机构）",
+                message=f"{oa_err or 'OpenAlex 暂不可用'}；已降级使用 arXiv 近 24 个月预印本数据（注意：重名学者可能混入，建议核对论文机构）{abbr_tip}",
                 author_display_name=name,
                 match_confidence="low",
                 recent_papers_24m=arxiv_papers,
@@ -646,5 +657,5 @@ async def collect_academic(
         return AcademicData(
             status="failed" if oa_err else "empty",
             provider_used=[],
-            message=oa_err or "未从 OpenAlex / Semantic Scholar / arXiv 检索到该学者公开记录",
+            message=(oa_err or "未从 OpenAlex / Semantic Scholar / arXiv 检索到该学者公开记录") + abbr_tip,
         )

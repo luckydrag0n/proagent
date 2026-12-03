@@ -25,10 +25,18 @@ from app.schemas import (
 
 
 def test_institution_normalization():
+    from app.collectors.normalizer import is_unexpanded_abbreviation
+
     assert normalize_institution("CMU") == "Carnegie Mellon University"
     assert normalize_institution("uc berkeley") == "University of California, Berkeley"
+    assert normalize_institution("UMass") == "University of Massachusetts Amherst"
+    assert normalize_institution("西湖大学") == "Westlake University"
+    assert normalize_institution("爱丁堡") == "University of Edinburgh"
     assert institution_similarity("CMU", "Carnegie Mellon University") >= 0.9
     assert institution_similarity("UC Berkeley", "University of California-Berkeley") >= 0.9
+    assert is_unexpanded_abbreviation("XYZU", "XYZU") is True
+    assert is_unexpanded_abbreviation("CMU", "Carnegie Mellon University") is False
+    assert is_unexpanded_abbreviation("University of Utah", "University of Utah") is False
 
 
 def test_authorship_alphabetical_guard():
