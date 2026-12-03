@@ -188,7 +188,7 @@ def _score_openalex_author(candidate: Dict[str, Any], name: str, institution_nor
     best_inst_name: Optional[str] = None
     best_inst_sim = 0.0
 
-    # Check last_known_institutions first (higher weight)
+    # Check last_known_institutions first (dominant disambiguation signal)
     for inst in candidate.get("last_known_institutions") or []:
         iname = inst.get("display_name") or ""
         sim = institution_similarity(institution_norm, iname)
@@ -207,9 +207,9 @@ def _score_openalex_author(candidate: Dict[str, Any], name: str, institution_nor
             hist_name = iname
 
     if best_inst_sim >= 0.7:
-        score += 6.0 * best_inst_sim
+        score += 18.0 * best_inst_sim
     elif hist_sim >= 0.7:
-        score += 4.5 * hist_sim
+        score += 10.0 * hist_sim
         if not best_inst_name:
             best_inst_name = hist_name
     elif not best_inst_name:
@@ -217,10 +217,10 @@ def _score_openalex_author(candidate: Dict[str, Any], name: str, institution_nor
         if last_list:
             best_inst_name = last_list[0].get("display_name")
 
-    # Modest tie-breaker by scholarly prominence (capped)
+    # Small tie-breaker by scholarly prominence (capped tightly so a famous namesake at another school NEVER overrides an institution match)
     cited = int(candidate.get("cited_by_count") or 0)
     works = int(candidate.get("works_count") or 0)
-    score += min(2.0, (cited / 5000.0)) + min(1.0, (works / 100.0))
+    score += min(1.0, (cited / 8000.0)) + min(0.5, (works / 150.0))
 
     if best_inst_sim >= 0.7 and person_name_matches(name, disp_name):
         conf: ConfidenceLevel = "high"
@@ -269,7 +269,7 @@ async def _fetch_openalex(
             matched_inst = last_insts[0].get("display_name") if last_insts else None
             confidence = "high"
         else:
-            search_params = {**params_auth, "search": name, "per-page": "10"}
+            search_params = {**params_auth, "search": name, "per-page": "25"}
             resp = await client.get(f"{OPENALEX_BASE}/authors", params=search_params, headers=headers)
             if resp.status_code == 429:
                 return None, "OpenAlex 限流 (429)：无 Key 共享 IP 额度已耗尽，建议免费注册 OPENALEX_API_KEY"
@@ -526,6 +526,59 @@ async def _fetch_semantic_scholar_fallback(
         return None
 
 
+def _filter_arxiv_for_profile(
+    arxiv_papers: List[PaperRecord],
+    advisor_name: str,
+    profile_papers: List[PaperRecord],
+) -> List[PaperRecord]:
+    """
+    Guard against Romanized/common-name collisions on arXiv:
+    When we already have a verified OpenAlex/S2 profile, only merge arXiv preprints
+    that share at least one co-author OR >=2 domain keywords with the verified profile.
+    """
+    if not profile_papers or not arxiv_papers:
+        return arxiv_papers
+
+    known_coauthors = set()
+    profile_keywords = set()
+    stop = {
+        "learning", "model", "models", "neural", "network", "networks", "using", "based",
+        "method", "methods", "towards", "large", "efficient", "deep", "analysis", "system",
+        "systems", "framework", "approach", "study", "via", "for", "with", "from", "and",
+        "the", "that", "this", "data", "training", "performance", "optimization",
+    }
+
+    for p in profile_papers:
+        for a in p.authors:
+            if not person_name_matches(advisor_name, a):
+                norm_a = re.sub(r"[^a-z\s]", "", a.lower()).strip()
+                if len(norm_a) >= 4:
+                    known_coauthors.add(norm_a)
+        text = f"{p.title} {' '.join(p.topics)}".lower()
+        for tok in re.findall(r"[a-z]{4,}", text):
+            if tok not in stop:
+                profile_keywords.add(tok)
+
+    filtered: List[PaperRecord] = []
+    for ap in arxiv_papers:
+        ap_coauthors = {
+            re.sub(r"[^a-z\s]", "", a.lower()).strip()
+            for a in ap.authors
+            if not person_name_matches(advisor_name, a)
+        }
+        if known_coauthors and (ap_coauthors & known_coauthors):
+            filtered.append(ap)
+            continue
+        ap_tokens = {
+            tok for tok in re.findall(r"[a-z]{4,}", f"{ap.title} {ap.abstract_snippet or ''}".lower())
+            if tok not in stop
+        }
+        if len(ap_tokens & profile_keywords) >= 2:
+            filtered.append(ap)
+
+    return filtered
+
+
 def _merge_papers(primary: List[PaperRecord], supplemental: List[PaperRecord]) -> List[PaperRecord]:
     seen_titles = {re.sub(r"[^a-z0-9]", "", p.title.lower()) for p in primary}
     merged = list(primary)
@@ -553,18 +606,24 @@ async def collect_academic(
         arxiv_papers = await _fetch_arxiv_recent(client, name)
 
         if oa_data is not None:
-            if arxiv_papers:
-                oa_data.recent_papers_24m = _merge_papers(oa_data.recent_papers_24m, arxiv_papers)
+            profile_anchor = oa_data.recent_papers_24m + oa_data.top_cited_papers
+            safe_arxiv = _filter_arxiv_for_profile(arxiv_papers, name, profile_anchor)
+            if safe_arxiv:
+                oa_data.recent_papers_24m = _merge_papers(oa_data.recent_papers_24m, safe_arxiv)
                 if "arxiv" not in oa_data.provider_used:
                     oa_data.provider_used.append("arxiv")
+            if len(arxiv_papers) > len(safe_arxiv):
+                oa_data.message += f"（已过滤 {len(arxiv_papers) - len(safe_arxiv)} 篇疑似同名学者 arXiv 论文）"
             oa_data.authorship = analyze_authorship(name, oa_data.recent_papers_24m)
             return oa_data
 
         # Fallback 1: Semantic Scholar
         s2_data = await _fetch_semantic_scholar_fallback(client, name, inst_norm)
         if s2_data is not None:
-            if arxiv_papers:
-                s2_data.recent_papers_24m = _merge_papers(s2_data.recent_papers_24m, arxiv_papers)
+            profile_anchor = s2_data.recent_papers_24m + s2_data.top_cited_papers
+            safe_arxiv = _filter_arxiv_for_profile(arxiv_papers, name, profile_anchor)
+            if safe_arxiv:
+                s2_data.recent_papers_24m = _merge_papers(s2_data.recent_papers_24m, safe_arxiv)
                 s2_data.provider_used.append("arxiv")
             s2_data.message = f"{oa_err or 'OpenAlex 降级'}；已使用 Semantic Scholar + arXiv 补充"
             s2_data.authorship = analyze_authorship(name, s2_data.recent_papers_24m)
@@ -576,9 +635,9 @@ async def collect_academic(
             return AcademicData(
                 status="degraded",
                 provider_used=["arxiv"],
-                message=f"{oa_err or 'OpenAlex 暂不可用'}；已降级使用 arXiv 近 24 个月预印本数据（不含引用/h-index）",
+                message=f"{oa_err or 'OpenAlex 暂不可用'}；已降级使用 arXiv 近 24 个月预印本数据（注意：重名学者可能混入，建议核对论文机构）",
                 author_display_name=name,
-                match_confidence="medium",
+                match_confidence="low",
                 recent_papers_24m=arxiv_papers,
                 top_cited_papers=[],
                 authorship=authorship,

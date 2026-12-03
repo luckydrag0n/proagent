@@ -336,14 +336,23 @@ export const CompareTable: React.FC<CompareTableProps> = ({
                     </td>
 
                     <td className="px-3 py-3.5 font-mono tabular-nums">
-                      <div className={`font-semibold ${fu.active_grants_count > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
-                        {formatUsd(fu.total_active_amount_usd)}
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {fu.active_grants_count > 0
-                          ? `${fu.active_grants_count} 项 · 至 ${fu.latest_expiration_date ?? 'N/A'}`
-                          : '无 NSF 公开记录'}
-                      </div>
+                      {fu.status === 'skipped' ? (
+                        <>
+                          <div className="font-medium text-slate-400">N/A</div>
+                          <div className="text-[11px] text-slate-400">非美高校</div>
+                        </>
+                      ) : (
+                        <>
+                          <div className={`font-semibold ${fu.active_grants_count > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
+                            {formatUsd(fu.total_active_amount_usd)}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {fu.active_grants_count > 0
+                              ? `${fu.active_grants_count} 项 · 至 ${fu.latest_expiration_date ?? 'N/A'}`
+                              : '无 NSF 公开记录'}
+                          </div>
+                        </>
+                      )}
                     </td>
 
                     <td className="px-3 py-3.5">

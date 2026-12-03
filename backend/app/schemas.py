@@ -152,6 +152,7 @@ class WebSignalItem(BaseModel):
     snippet: str
     published_date: Optional[str] = None
     source_domain: Optional[str] = None
+    institution_verified: bool = False
 
 
 class WebSignalsData(BaseModel):

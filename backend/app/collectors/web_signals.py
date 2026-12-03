@@ -7,7 +7,10 @@ from urllib.parse import urlparse
 
 import httpx
 
-from app.collectors.normalizer import normalize_institution
+from app.collectors.normalizer import (
+    normalize_institution,
+    text_mentions_institution,
+)
 from app.config import get_settings
 from app.schemas import WebSignalItem, WebSignalsData
 
@@ -145,15 +148,15 @@ async def collect_web_signals(
         queries = [
             (
                 "industry_dual_role",
-                f'"{name}" ("{short_inst}" OR "{inst_norm}") (CTO OR "Chief Scientist" OR co-founder OR startup OR joined OR sabbatical OR OpenAI OR Anthropic OR DeepMind OR NVIDIA)',
+                f'"{name}" "{inst_norm}" (CTO OR "Chief Scientist" OR co-founder OR startup OR sabbatical OR industry OR joined)',
             ),
             (
                 "career_move",
-                f'"{name}" ("{short_inst}" OR "{inst_norm}") (faculty OR professor OR lab OR award OR moving OR joining) 2025 OR 2026',
+                f'"{name}" ("{short_inst}" OR "{inst_norm}") (faculty OR professor OR lab OR award OR recruiting) 2025 OR 2026',
             ),
             (
                 "community_chatter",
-                f'"{name}" (site:reddit.com/r/gradadmissions OR site:x.com OR site:twitter.com OR "recruiting PhD" OR "looking for PhD")',
+                f'"{name}" ("{short_inst}" OR "{inst_norm}") (site:reddit.com OR site:x.com OR site:twitter.com OR "PhD students" OR "recruiting")',
             ),
         ]
     else:
@@ -161,7 +164,7 @@ async def collect_web_signals(
         queries = [
             ("industry_dual_role", f"{name} {short_inst} startup co-founder industry"),
             ("career_move", f"{name} {short_inst} professor news 2025 2026"),
-            ("community_chatter", f"{name} PhD students recruiting reddit"),
+            ("community_chatter", f"{name} {short_inst} PhD students recruiting reddit"),
         ]
 
     all_raw: List[Tuple[str, Dict[str, Any]]] = []
@@ -196,6 +199,7 @@ async def collect_web_signals(
 
     seen_urls = set()
     signals: List[WebSignalItem] = []
+    filtered_namesakes = 0
     name_parts = [p.lower() for p in name.strip().split() if len(p) >= 2]
     surname = name_parts[-1] if name_parts else ""
 
@@ -208,11 +212,22 @@ async def collect_web_signals(
             continue
         title = (item.get("title") or "").strip()
         snippet = (item.get("snippet") or "").strip()
+        haystack = f"{title} {snippet} {url}"
         # Filter obvious noise that does not even mention the professor's last name
-        if surname and surname not in f"{title} {snippet} {url}".lower():
+        if surname and surname not in haystack.lower():
             continue
-        seen_urls.add(url)
+
+        inst_ok = text_mentions_institution(haystack, short_inst, inst_norm)
         cat = _classify_signal(url, title, snippet, default_cat)
+
+        # Anti-namesake guard:
+        # Industry dual-role / startup / career-move hits MUST explicitly connect to the target institution;
+        # otherwise famous namesakes (e.g. startup CEOs sharing a common Romanized name) contaminate the profile.
+        if not inst_ok and cat in ("industry_dual_role", "career_move", "general_news"):
+            filtered_namesakes += 1
+            continue
+
+        seen_urls.add(url)
         signals.append(
             WebSignalItem(
                 category=cat,  # type: ignore[arg-type]
@@ -221,13 +236,18 @@ async def collect_web_signals(
                 snippet=" ".join(snippet.split())[:500],
                 published_date=item.get("published_date"),
                 source_domain=domain,
+                institution_verified=inst_ok,
             )
         )
 
+    # Prioritize institution-verified signals first
+    signals.sort(key=lambda s: (not s.institution_verified, s.category))
+
     provider_str = "+".join(providers_used) if providers_used else None
+    filter_note = f"（已自动过滤 {filtered_namesakes} 条未关联目标院校的疑似同名人物动态）" if filtered_namesakes > 0 else ""
     if signals:
         status = "ok" if not errors else "degraded"
-        msg = f"通过 {provider_str} 检索到 {len(signals)} 条公开动态/舆情线索"
+        msg = f"通过 {provider_str} 检索到 {len(signals)} 条公开动态/舆情线索{filter_note}"
         if errors:
             msg += f"（部分子查询降级: {errors[0][:80]}）"
     elif errors:
@@ -235,7 +255,7 @@ async def collect_web_signals(
         msg = f"搜索引擎请求受限或失败 ({provider_str}): {errors[0][:120]}"
     else:
         status = "empty"
-        msg = f"通过 {provider_str or 'search'} 未检索到近一年显著动态或社媒讨论"
+        msg = f"通过 {provider_str or 'search'} 未检索到与 {inst_norm} 明确关联的近期动态{filter_note}"
 
     return WebSignalsData(
         status=status,

@@ -9,6 +9,7 @@ import httpx
 
 from app.collectors.normalizer import (
     institution_similarity,
+    is_likely_non_us_institution,
     normalize_institution,
     person_name_matches,
 )
@@ -96,6 +97,13 @@ async def collect_nsf_funding(
     settings = get_settings()
     eff_timeout = timeout or settings.collector_timeout_seconds
     inst_norm = normalize_institution(institution)
+
+    if is_likely_non_us_institution(inst_norm):
+        return FundingData(
+            status="skipped",
+            message=f"目标机构 {inst_norm} 为非美国高校，自动跳过美国 NSF 经费检索（请重点参考主页 Sponsors/Grants 及院系奖学金政策）。",
+            scope_note=f"目标高校 {inst_norm} 位于美国以外，不适用美国 NSF 联邦资助数据库。",
+        )
 
     try:
         async with httpx.AsyncClient(timeout=eff_timeout, follow_redirects=True) as client:

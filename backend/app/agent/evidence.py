@@ -87,9 +87,10 @@ def build_evidence_pool(raw: RawAdvisorIntel) -> List[EvidenceItem]:
 
     # Layer 4: Web Signals
     for sig in raw.web_signals.signals[:10]:
+        ver_tag = "已核实目标院校" if sig.institution_verified else "未直接出现目标院校名称-需警惕同名"
         add(
             "web_signals",
-            f"[{sig.category}] {sig.title}",
+            f"[{sig.category} | {ver_tag}] {sig.title}",
             sig.url,
             f"Domain: {sig.source_domain or ''}; Date: {sig.published_date or 'N/A'}; {sig.snippet}",
         )

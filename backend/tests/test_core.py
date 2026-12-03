@@ -183,3 +183,43 @@ def test_rate_limiter_sliding_window():
     ok3, rem3 = limiter.check_and_consume("5.6.7.8", cost=2, limit=5)
     assert ok3 is True and rem3 == 3
 
+
+def test_namesake_disambiguation_and_non_us_detection():
+    from app.collectors.normalizer import is_likely_non_us_institution, text_mentions_institution
+    from app.collectors.openalex import _filter_arxiv_for_profile
+
+    assert is_likely_non_us_institution("Shanghai Jiao Tong University") is True
+    assert is_likely_non_us_institution("Carnegie Mellon University") is False
+
+    # DP Technology CEO snippet mentioning city 'Shanghai' does NOT mention SJTU -> rejected as namesake
+    dp_snippet = "Linfeng Zhang, Chief Scientist and co-founder of DP Technology (深势科技) based in Beijing and Shanghai, creator of DeePMD."
+    sjtu_snippet = "张林峰，上海交通大学人工智能学院助理教授，EPIC Lab 负责人。"
+    assert text_mentions_institution(dp_snippet, "SJTU", "Shanghai Jiao Tong University") is False
+    assert text_mentions_institution(sjtu_snippet, "SJTU", "Shanghai Jiao Tong University") is True
+
+    # arXiv filter keeps distillation/video paper and drops unrelated molecular dynamics paper
+    profile = [
+        PaperRecord(
+            title="Be Your Own Teacher: Improve the Performance of Convolutional Neural Networks via Self Distillation",
+            authors=["Linfeng Zhang", "Jiebo Song", "Kaisheng Ma"],
+            topics=["Knowledge Distillation", "Computer Vision"],
+            url="https://example.org/1",
+        )
+    ]
+    arxiv_cands = [
+        PaperRecord(
+            title="Self Distillation for Video Generation Models",
+            authors=["Alice Li", "Linfeng Zhang", "Kaisheng Ma"],
+            url="https://arxiv.org/abs/2601.00001",
+        ),
+        PaperRecord(
+            title="DeePMD-kit v3: Quantum Molecular Dynamics Force Fields",
+            authors=["Bob Wu", "Linfeng Zhang", "Weinan E"],
+            url="https://arxiv.org/abs/2601.00002",
+        ),
+    ]
+    kept = _filter_arxiv_for_profile(arxiv_cands, "Linfeng Zhang", profile)
+    assert len(kept) == 1
+    assert "Distillation" in kept[0].title
+
+
