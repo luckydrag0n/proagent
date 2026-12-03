@@ -169,3 +169,17 @@ def test_health_endpoint():
         assert body["status"] == "ok"
         assert "llm_configured" in body
         assert "providers" in body
+        assert "rate_limit_per_hour" in body
+
+
+def test_rate_limiter_sliding_window():
+    from app.rate_limit import SlidingWindowRateLimiter
+
+    limiter = SlidingWindowRateLimiter(window_seconds=3600)
+    ok1, rem1 = limiter.check_and_consume("1.2.3.4", cost=3, limit=5)
+    assert ok1 is True and rem1 == 2
+    ok2, rem2 = limiter.check_and_consume("1.2.3.4", cost=3, limit=5)
+    assert ok2 is False and rem2 == 2
+    ok3, rem3 = limiter.check_and_consume("5.6.7.8", cost=2, limit=5)
+    assert ok3 is True and rem3 == 3
+

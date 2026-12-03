@@ -143,6 +143,30 @@ export function App() {
     void handleStartBatch([advisor], true)
   }
 
+  const handleRunDemo = () => {
+    const sampleBg =
+      userBackground.trim() ||
+      '做过 RLHF data mixing、离线强化学习与长程信用分配，关注 World Model、推理时扩展与具身决策底层架构。'
+    if (!userBackground.trim()) {
+      handleBackgroundChange(sampleBg)
+    }
+    void handleStartBatch(
+      [
+        {
+          name: 'Aviral Kumar',
+          institution: 'CMU',
+          homepage_url: 'https://aviralkumar2907.github.io/',
+        },
+        {
+          name: 'Sergey Levine',
+          institution: 'UC Berkeley',
+          homepage_url: 'https://people.eecs.berkeley.edu/~svlevine/',
+        },
+      ],
+      false,
+    )
+  }
+
   const handleDeleteReport = async (reportId: string) => {
     try {
       await deleteReport(reportId)
@@ -190,7 +214,7 @@ export function App() {
                   ) : (
                     <KeyRound className="h-3 w-3" />
                   )}
-                  {health.llm_configured ? `LLM: ${health.llm_model}` : 'LLM: 规则兜底模式'}
+                  {health.llm_configured ? `AI 就绪 (${health.llm_model})` : '规则兜底模式'}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono ${
@@ -200,7 +224,7 @@ export function App() {
                   }`}
                 >
                   <Layers className="h-3 w-3" />
-                  OpenAlex {health.providers.openalex_api_key ? 'Key' : 'Free/Fallback'}
+                  OpenAlex {health.providers.openalex_api_key ? 'Pro' : 'Free'}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono ${
@@ -209,13 +233,13 @@ export function App() {
                       : 'border-slate-200 bg-slate-50 text-slate-400'
                   }`}
                 >
-                  Search: {health.providers.tavily_api_key ? 'Tavily' : 'ddgs 兜底'}
+                  Search: {health.providers.tavily_api_key ? 'Tavily' : 'ddgs'}
                 </span>
               </>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-rose-700">
                 <AlertCircle className="h-3 w-3" />
-                后端未连接 (8000)
+                服务连接中...
               </span>
             )}
           </div>
@@ -228,9 +252,10 @@ export function App() {
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
             <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <div>
-              <span className="font-semibold">当前未检测到 LLM_API_KEY：</span>
-              四层真实数据源仍可正常运行并生成带原始链接证据链的规则汇总报告；在项目根目录配置{' '}
-              <code className="rounded bg-amber-100/80 px-1 py-0.5 font-mono">.env</code> 填入任意 OpenAI-compatible Key（如 DeepSeek / Gemini / OpenAI）即可解锁深度研究转向对比、学生背景抽取与定制英文套磁切入点。
+              <span className="font-semibold">当前处于基础规则模式：</span>
+              四层真实学术/NSF/主页/动态数据源正常运行，管理员在后台环境变量填入{' '}
+              <code className="rounded bg-amber-100/80 px-1 py-0.5 font-mono">LLM_API_KEY</code>{' '}
+              即可解锁深度 AI 研究转向对比、学生画像抽取与定制英文套磁切入点。
             </div>
           </div>
         )}
@@ -255,6 +280,8 @@ export function App() {
           reports={reports}
           onSelectReport={setSelectedReport}
           onDeleteReport={handleDeleteReport}
+          onRunDemo={handleRunDemo}
+          isRunning={isRunning}
         />
       </main>
 

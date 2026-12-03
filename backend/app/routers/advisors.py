@@ -4,7 +4,7 @@ import json
 import re
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -12,6 +12,7 @@ from app.agent.pipeline import run_advisor_pipeline, stream_batch_pipeline
 from app.config import get_settings
 from app.db import CacheDB
 from app.exporters import report_to_markdown, reports_to_csv
+from app.rate_limit import rate_limiter
 from app.schemas import AdvisorInput, AdvisorReport, BatchAnalyzeRequest
 
 router = APIRouter(prefix="/api", tags=["advisors"])
@@ -28,6 +29,8 @@ async def health_check() -> dict:
         "status": "ok",
         "llm_configured": settings.is_llm_configured,
         "llm_model": settings.llm_model if settings.is_llm_configured else None,
+        "rate_limit_per_hour": settings.rate_limit_per_hour,
+        "max_batch_size": settings.max_batch_size,
         "providers": {
             "openalex_api_key": bool(settings.openalex_api_key.strip()),
             "tavily_api_key": bool(settings.tavily_api_key.strip()),
@@ -40,10 +43,19 @@ async def health_check() -> dict:
 
 @router.post("/analyze", response_model=AdvisorReport)
 async def analyze_single(
+    request: Request,
     advisor: AdvisorInput,
     user_background: str = Query(default=""),
     force_refresh: bool = Query(default=False),
 ) -> AdvisorReport:
+    settings = get_settings()
+    ip = rate_limiter.extract_client_ip(request)
+    allowed, remaining = rate_limiter.check_and_consume(ip, cost=1, limit=settings.rate_limit_per_hour)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"当前小时查询配额已用完（每小时上限 {settings.rate_limit_per_hour} 位导师，剩余 {remaining}），请稍后再试。",
+        )
     db = CacheDB()
     return await run_advisor_pipeline(
         advisor=advisor,
@@ -54,7 +66,24 @@ async def analyze_single(
 
 
 @router.post("/analyze/stream")
-async def analyze_batch_stream(req: BatchAnalyzeRequest) -> StreamingResponse:
+async def analyze_batch_stream(request: Request, req: BatchAnalyzeRequest) -> StreamingResponse:
+    settings = get_settings()
+    if len(req.advisors) > settings.max_batch_size:
+        raise HTTPException(
+            status_code=400,
+            detail=f"单次最多同时调研 {settings.max_batch_size} 位导师，请分批提交。",
+        )
+    ip = rate_limiter.extract_client_ip(request)
+    allowed, remaining = rate_limiter.check_and_consume(
+        ip,
+        cost=len(req.advisors),
+        limit=settings.rate_limit_per_hour,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"当前小时查询配额不足（每小时上限 {settings.rate_limit_per_hour} 位，剩余 {remaining} 位），请减少本批数量或稍后再试。",
+        )
     db = CacheDB()
 
     async def event_generator():

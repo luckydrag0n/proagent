@@ -16,6 +16,8 @@ interface CompareTableProps {
   reports: AdvisorReport[]
   onSelectReport: (report: AdvisorReport) => void
   onDeleteReport: (reportId: string) => void
+  onRunDemo?: () => void
+  isRunning?: boolean
 }
 
 type SortKey = 'fit' | 'recent_papers' | 'funding' | 'citations' | 'generated_at'
@@ -75,6 +77,8 @@ export const CompareTable: React.FC<CompareTableProps> = ({
   reports,
   onSelectReport,
   onDeleteReport,
+  onRunDemo,
+  isRunning,
 }) => {
   const [searchQuery, setSearchQuery] = useState('')
   const [recruitingFilter, setRecruitingFilter] = useState<string>('all')
@@ -199,8 +203,19 @@ export const CompareTable: React.FC<CompareTableProps> = ({
           <Database className="h-8 w-8 text-slate-300" />
           <p className="mt-3 text-sm font-medium text-slate-700">暂无导师调研记录</p>
           <p className="mt-1 max-w-md text-xs text-slate-500">
-            在上方输入导师姓名与学校（或点击“填入两位示例教授”）即可启动四层并发情报采集并自动保存到本地 SQLite。
+            在上方输入导师姓名与学校，或直接点击下方按钮立即试跑两位真实教授的并发深度对比。
           </p>
+          {onRunDemo && reports.length === 0 && (
+            <button
+              id="empty-state-demo-btn"
+              type="button"
+              disabled={isRunning}
+              onClick={onRunDemo}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              立即试跑示例（Aviral Kumar, CMU + Sergey Levine, UC Berkeley）
+            </button>
+          )}
         </div>
       ) : (
         <div className="overflow-x-auto">

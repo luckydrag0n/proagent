@@ -1,6 +1,45 @@
+---
+title: Advisor Intel Agent
+emoji: 🎓
+colorFrom: blue
+colorTo: slate
+sdk: docker
+app_port: 7860
+---
+
 # Advisor Intel Agent — PhD 导师深度情报搜集工作台
 
-无需 GPU 算力，本地一键并发采集免费学术/经费/网页/动态四层数据源，在数分钟内为每一位目标 PhD 导师生成**带严格原始链接证据链**的深度调研报告、横向对比表（Matrix）和可复制的套磁切入点（Cold Email Hooks）。
+无需 GPU 算力，一键并发采集免费学术/经费/网页/动态四层数据源，在数分钟内为每一位目标 PhD 导师生成**带严格原始链接证据链**的深度调研报告、横向对比表（Matrix）和可复制的套磁切入点（Cold Email Hooks）。
+
+---
+
+## 公网 0 元一键上线指南（无需买域名 / 服务器）
+
+本仓库已内置前后端合一的多阶段 [Dockerfile](Dockerfile)（自动打包 React 前端并由 FastAPI 统一托管，默认监听 `7860` 端口、内置 IP 限流防刷与全局缓存共享）。
+
+### 方式一：Hugging Face Spaces（免费、自带公网 HTTPS 网址，推荐）
+
+1. 打开 [huggingface.co/new-space](https://huggingface.co/new-space)，填写 Space 名称（如 `advisor-intel`），**Space SDK 选择 `Docker` → `Blank`**，Hardware 保持免费的 `CPU basic`，点 **Create Space**。
+2. 进入新建 Space 的 **Settings → Variables and secrets → New secret**，填入以下 3 个 Secret（`LLM_BASE_URL` 与 `LLM_MODEL` 已在 Dockerfile 中默认配置为 DeepSeek）：
+   - `LLM_API_KEY` = 你的 DeepSeek Key（`sk-...`）
+   - `OPENALEX_API_KEY` = 你的 OpenAlex 免费 Key
+   - `TAVILY_API_KEY` = 你的 Tavily 免费 Key（`tvly-...`）
+   - *(可选 Variables)*：`RATE_LIMIT_PER_HOUR`（默认 `20`），`LLM_BASE_URL` / `LLM_MODEL`（如改用 Gemini/OpenAI 时覆盖）
+3. 将本仓库代码推送到你的 HF Space（任选其一）：
+   - **本地一条命令推过去**：
+     ```bash
+     git clone https://github.com/luckydrag0n/proagent.git
+     cd proagent
+     git push --force https://huggingface.co/spaces/<你的HF用户名>/<你的Space名> main:main
+     ```
+   - **或者配置自动同步**：在你的 GitHub 仓库 `Settings → Secrets and variables → Actions` 中，添加 Secret `HF_TOKEN`（HF Write Token）和 Variable `HF_SPACE_REPO`（格式 `你的HF用户名/advisor-intel`），以后每次推送到 `main` 会自动触发 `.github/workflows/sync-hf-space.yml` 同步上线！
+4. 等待约 2–3 分钟 Docker 构建完成，即可拿到永久免费的公网访问链接 `https://huggingface.co/spaces/<你的HF用户名>/<你的Space名>`。
+
+### 方式二：Render（直连 GitHub，连命令行都不用）
+
+1. 登录 [render.com](https://render.com) → **New + → Blueprint**，直接选择你的 GitHub 仓库 `luckydrag0n/proagent`。
+2. Render 会自动读取 [render.yaml](render.yaml)，在弹窗里填入你的 `LLM_API_KEY`、`OPENALEX_API_KEY`、`TAVILY_API_KEY`，点 **Apply**。
+3. 构建完成后自动获得 `https://advisor-intel-agent.onrender.com` 公网网址。
 
 ---
 
