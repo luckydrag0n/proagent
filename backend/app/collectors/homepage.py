@@ -10,7 +10,11 @@ import html2text
 import httpx
 from bs4 import BeautifulSoup
 
-from app.collectors.normalizer import normalize_institution, person_name_matches
+from app.collectors.normalizer import (
+    normalize_institution,
+    person_name_matches,
+    text_mentions_institution,
+)
 from app.collectors.web_signals import web_search
 from app.config import get_settings
 from app.schemas import AdvisorLinks, CrawledPage, ExtractedPersonHint, HomepageData
@@ -21,6 +25,16 @@ EXCLUDED_HOMEPAGE_DOMAINS = (
     "scholar.google.",
     "linkedin.com",
     "wikipedia.org",
+    "wikimedia.org",
+    "wikidata.org",
+    "baike.baidu.com",
+    "zhihu.com",
+    "forbes.com",
+    "crunchbase.com",
+    "bloomberg.com",
+    "techcrunch.com",
+    "medium.com",
+    "substack.com",
     "dblp.org",
     "semanticscholar.org",
     "openalex.org",
@@ -32,18 +46,37 @@ EXCLUDED_HOMEPAGE_DOMAINS = (
     "x.com",
     "reddit.com",
     "youtube.com",
+    "bilibili.com",
+    "facebook.com",
+    "instagram.com",
+    "weibo.com",
+    "sohu.com",
+    "163.com",
+    "sina.com",
+    "qq.com",
+    "csdn.net",
+    "36kr.com",
+    "qbitai.com",
+    "aminer.cn",
+    "aminer.org",
+    "huggingface.co",
+    "kaggle.com",
     "ratemyprofessors.com",
     "amazon.com",
     "acm.org",
     "ieee.org",
     "springer.com",
+    "sciencedirect.com",
+    "nature.com",
+    "wiley.com",
+    "pubmed.ncbi.nlm.nih.gov",
 )
 
 SUBPAGE_KEYWORDS: List[Tuple[str, Tuple[str, ...]]] = [
-    ("prospective", ("prospective", "join", "openings", "apply", "recruiting", "admissions")),
-    ("people", ("people", "team", "members", "students", "group")),
+    ("prospective", ("prospective", "join", "openings", "apply", "recruiting", "admissions", "招生")),
+    ("people", ("people", "team", "members", "students", "group", "成员")),
     ("alumni", ("alumni", "former", "graduated", "past-students")),
-    ("lab", ("lab", "research-group", "group")),
+    ("lab", ("lab", "research-group", "group", "personal homepage", "personal website", "个人主页", "实验室")),
     ("funding", ("funding", "sponsors", "grants", "support")),
 ]
 
@@ -124,54 +157,78 @@ def _is_valid_homepage_candidate(url: str) -> bool:
         return False
 
 
-def _score_homepage_candidate(url: str, title: str, name: str, institution: str) -> float:
+def _score_homepage_candidate(
+    url: str,
+    title: str,
+    snippet: str,
+    name: str,
+    inst_input: str,
+    inst_norm: str,
+) -> float:
     score = 0.0
     dom = urlparse(url).netloc.lower()
     path = urlparse(url).path.lower()
-    title_l = title.lower()
+    title_l = (title or "").lower()
+    haystack = f"{dom} {path} {title_l} {(snippet or '').lower()}"
     parts = [p.lower() for p in name.split() if len(p) >= 2]
     surname = parts[-1] if parts else ""
     first = parts[0] if parts else ""
 
-    if dom.endswith(".edu") or ".ac." in dom or "github.io" in dom or "google.com/site" in f"{dom}{path}":
+    is_academic_or_personal = (
+        dom.endswith(".edu")
+        or ".edu." in dom
+        or ".ac." in dom
+        or dom.endswith((".ethz.ch", ".epfl.ch", ".mpg.de", ".inria.fr"))
+        or "github.io" in dom
+        or "gitlab.io" in dom
+        or "sites.google.com" in dom
+        or "google.com/site" in f"{dom}{path}"
+    )
+    if is_academic_or_personal:
+        score += 5.5
+    if text_mentions_institution(haystack, inst_input, inst_norm):
         score += 4.0
     if surname and (surname in dom or surname in path):
         score += 3.5
     if first and (first in dom or first in path):
-        score += 1.5
+        score += 2.0
     if surname and surname in title_l:
         score += 2.5
-    if any(k in title_l for k in ("homepage", "home", "faculty", "professor", "lab")):
+    if any(k in title_l for k in ("homepage", "home", "faculty", "professor", "lab", "教师", "师资", "学院")):
         score += 1.5
-    if institution.lower().split()[0] in f"{dom} {title_l}":
-        score += 1.0
     depth = len([seg for seg in path.split("/") if seg])
-    score -= min(3.0, depth * 0.4)
+    score -= min(3.0, depth * 0.35)
     return score
 
 
-async def _discover_homepage_url(name: str, institution: str, timeout: float) -> Optional[str]:
+async def _discover_homepage_candidates(
+    name: str,
+    institution: str,
+    timeout: float,
+    max_candidates: int = 4,
+) -> List[str]:
     inst_norm = normalize_institution(institution)
     queries = [
         f"{name} {institution.strip()} homepage",
         f"{name} {inst_norm} faculty",
     ]
-    candidates: List[Tuple[float, str]] = []
+    seen_urls: Dict[str, float] = {}
     for query in queries:
         results, _, _ = await web_search(query, max_results=8, timeout=timeout)
         for item in results:
             url = (item.get("url") or "").strip()
             title = (item.get("title") or "").strip()
+            snippet = (item.get("snippet") or "").strip()
             if not _is_valid_homepage_candidate(url):
                 continue
-            score = _score_homepage_candidate(url, title, name, inst_norm)
-            candidates.append((score, url))
-        if candidates:
-            break
-    if not candidates:
-        return None
-    candidates.sort(key=lambda x: x[0], reverse=True)
-    return candidates[0][1]
+            score = _score_homepage_candidate(url, title, snippet, name, institution, inst_norm)
+            if url not in seen_urls or score > seen_urls[url]:
+                seen_urls[url] = score
+
+    if not seen_urls:
+        return []
+    ranked = sorted(seen_urls.items(), key=lambda x: x[1], reverse=True)
+    return [u for u, _ in ranked[:max_candidates]]
 
 
 def _extract_avatar_from_soup(soup: BeautifulSoup, base_url: str, advisor_name: str) -> Optional[str]:
@@ -426,7 +483,7 @@ async def _fetch_raw_html_soup(client: httpx.AsyncClient, url: str) -> Tuple[Opt
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     }
     try:
-        resp = await client.get(url, headers=headers)
+        resp = await client.get(url, headers=headers, timeout=12.0)
         if resp.status_code != 200:
             return None, url
         ctype = resp.headers.get("content-type", "").lower()
@@ -621,14 +678,17 @@ async def collect_homepage(
     settings = get_settings()
     eff_timeout = timeout or settings.collector_timeout_seconds
 
-    target_url = (homepage_url or "").strip() or None
-    if target_url and not target_url.startswith(("http://", "https://")):
-        target_url = f"https://{target_url}"
+    explicit_url = (homepage_url or "").strip() or None
+    if explicit_url and not explicit_url.startswith(("http://", "https://")):
+        explicit_url = f"https://{explicit_url}"
 
-    if not target_url:
-        target_url = await _discover_homepage_url(name, institution, eff_timeout)
+    candidate_urls: List[str] = []
+    if explicit_url:
+        candidate_urls.append(explicit_url)
+    else:
+        candidate_urls = await _discover_homepage_candidates(name, institution, eff_timeout, max_candidates=4)
 
-    if not target_url:
+    if not candidate_urls:
         return HomepageData(
             status="empty",
             message="未能自动定位导师个人主页 URL（建议手动补充主页链接后重试）。",
@@ -636,29 +696,62 @@ async def collect_homepage(
 
     try:
         async with httpx.AsyncClient(timeout=eff_timeout, follow_redirects=True) as client:
-            main_page, main_links, avatar_url = await _crawl_single_page(
-                client,
-                target_url,
-                "homepage",
-                advisor_name=name,
-                max_chars=5200,
-                extract_avatar=True,
-            )
+            main_page: Optional[CrawledPage] = None
+            main_links: List[Tuple[str, str]] = []
+            avatar_url: Optional[str] = None
+            tried_urls: List[str] = []
+            remaining_candidates: List[str] = []
+
+            for idx, cand_url in enumerate(candidate_urls):
+                tried_urls.append(cand_url)
+                page, links, av = await _crawl_single_page(
+                    client,
+                    cand_url,
+                    "homepage",
+                    advisor_name=name,
+                    max_chars=5200,
+                    extract_avatar=True,
+                )
+                if page and page.char_count >= 100:
+                    main_page = page
+                    main_links = links
+                    avatar_url = av
+                    remaining_candidates = candidate_urls[idx + 1 :]
+                    break
+
             if not main_page:
                 return HomepageData(
                     status="failed",
-                    discovered_homepage_url=target_url,
-                    links=AdvisorLinks(homepage_url=target_url),
-                    message=f"已定位主页 {target_url}，但抓取/解析失败（可能存在反爬或超时）。",
+                    discovered_homepage_url=tried_urls[0],
+                    links=AdvisorLinks(homepage_url=tried_urls[0]),
+                    message=f"已尝试抓取 {len(tried_urls)} 个候选主页（首候选: {tried_urls[0]}），均超时或被反爬拦截；建议手动填入精确主页 URL 重试。",
                 )
 
             pages: List[CrawledPage] = [main_page]
             all_links: List[Tuple[str, str]] = list(main_links)
             subpages = _select_subpages(main_page.url, main_links, max_subpages=3)
+
+            # If we have a distinct secondary discovered candidate (e.g., personal github.io + official faculty page), include it if slots remain
+            if len(subpages) < 3 and remaining_candidates:
+                main_host = urlparse(main_page.url).netloc.lower()
+                for extra_u in remaining_candidates:
+                    if len(subpages) >= 3:
+                        break
+                    if urlparse(extra_u).netloc.lower() != main_host:
+                        subpages.append(("lab", extra_u))
+                        break
+
             if subpages:
                 sub_results = await asyncio.gather(
                     *[
-                        _crawl_single_page(client, u, pt, advisor_name=name, max_chars=3800, extract_avatar=False)
+                        _crawl_single_page(
+                            client,
+                            u,
+                            pt,
+                            advisor_name=name,
+                            max_chars=3800,
+                            extract_avatar=(avatar_url is None),
+                        )
                         for pt, u in subpages
                     ],
                     return_exceptions=True,
@@ -667,6 +760,8 @@ async def collect_homepage(
                     if isinstance(res, tuple) and res[0] is not None:
                         pages.append(res[0])
                         all_links.extend(res[1])
+                        if not avatar_url and res[2]:
+                            avatar_url = res[2]
 
             recruiting_snippets: List[str] = []
             funding_snippets: List[str] = []
@@ -675,7 +770,6 @@ async def collect_homepage(
 
             combined_md = "\n\n".join(p.markdown_excerpt for p in pages)
             advisor_links = _extract_links_and_email(all_links, combined_md, main_page.url)
-            # If a lab subpage was crawled, record it as lab_url when not already set
             if not advisor_links.lab_url:
                 for p in pages:
                     if p.page_type in ("lab", "people") and p.url.rstrip("/") != main_page.url.rstrip("/"):
@@ -716,10 +810,10 @@ async def collect_homepage(
                 funding_sponsor_snippets=funding_snippets[:6],
             )
     except Exception as exc:
-        logger.warning("Homepage collector error for %s (%s): %s", name, target_url, exc)
+        logger.warning("Homepage collector error for %s (%s): %s", name, candidate_urls[0], exc)
         return HomepageData(
             status="failed",
-            discovered_homepage_url=target_url,
-            links=AdvisorLinks(homepage_url=target_url),
+            discovered_homepage_url=candidate_urls[0],
+            links=AdvisorLinks(homepage_url=candidate_urls[0]),
             message=f"主页采集异常: {exc}",
         )
