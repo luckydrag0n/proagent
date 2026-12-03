@@ -6,11 +6,13 @@ import {
   Download,
   ExternalLink,
   FileText,
+  FlaskConical,
   Search,
   Trash2,
 } from 'lucide-react'
 import { downloadCsvExport, getMarkdownExportUrl } from '../api/client'
 import type { AdvisorReport, RecruitingStatus } from '../types/advisor'
+import { AdvisorAvatar } from './AdvisorAvatar'
 
 interface CompareTableProps {
   reports: AdvisorReport[]
@@ -274,8 +276,13 @@ export const CompareTable: React.FC<CompareTableProps> = ({
                     className="group cursor-pointer transition hover:bg-blue-50/40"
                   >
                     <td className="px-5 py-3.5">
-                      <div className="flex items-start gap-2">
-                        <div>
+                      <div className="flex items-center gap-3">
+                        <AdvisorAvatar
+                          name={r.name}
+                          avatarUrl={r.avatar_url || r.raw_intel.homepage.avatar_url}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="text-sm font-semibold text-slate-900 group-hover:text-blue-700">
                               {r.name}
@@ -286,15 +293,32 @@ export const CompareTable: React.FC<CompareTableProps> = ({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                title="打开个人主页"
+                                title="个人主页"
                                 className="text-slate-400 hover:text-blue-600"
                               >
                                 <ExternalLink className="h-3 w-3" />
                               </a>
                             )}
+                            {(r.links?.lab_url || r.raw_intel.homepage.links?.lab_url) && (
+                              <a
+                                href={(r.links?.lab_url || r.raw_intel.homepage.links?.lab_url) as string}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="实验室主页"
+                                className="text-slate-400 hover:text-indigo-600"
+                              >
+                                <FlaskConical className="h-3 w-3" />
+                              </a>
+                            )}
                           </div>
-                          <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                             <span>{r.institution_normalized}</span>
+                            {s.career_stage_label && s.career_stage_label !== '未明确职级' && (
+                              <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] text-slate-600">
+                                {s.career_stage_label.split('·')[0].trim()}
+                              </span>
+                            )}
                             {r.from_cache && (
                               <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] text-slate-500">
                                 缓存

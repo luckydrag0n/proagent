@@ -40,8 +40,22 @@ def report_to_markdown(report: AdvisorReport) -> str:
     lines.append(f"# {report.name} — {report.institution_normalized} 深度情报调研报告")
     lines.append("")
     lines.append(f"- **生成时间**: {report.generated_at}")
-    lines.append(f"- **汇总模式**: `{s.synthesis_mode}` | **Research Fit 评分**: **{s.research_fit_score or 'N/A'} / 10**")
-    lines.append(f"- **个人/实验室主页**: {report.homepage_url or '未检索到公开记录'}")
+    lines.append(
+        f"- **职级阶段**: `{s.career_stage_label}` | **实验室规模**: `{s.lab_size_estimate}` | "
+        f"**Research Fit 评分**: **{s.research_fit_score or 'N/A'} / 10**"
+    )
+    links = report.links or hp.links
+    lines.append(f"- **个人主页**: {report.homepage_url or '未检索到公开记录'}")
+    if links.lab_url:
+        lines.append(f"- **Lab 主页**: {links.lab_url}")
+    if links.google_scholar_url:
+        lines.append(f"- **Google Scholar**: {links.google_scholar_url}")
+    if links.github_url:
+        lines.append(f"- **GitHub**: {links.github_url}")
+    if links.twitter_url:
+        lines.append(f"- **X / Twitter**: {links.twitter_url}")
+    if links.email:
+        lines.append(f"- **公开邮箱**: `{links.email}`")
     if ac.profile_url:
         lines.append(f"- **学者档案**: [{ac.author_display_name or report.name}]({ac.profile_url})（置信度: `{ac.match_confidence}`）")
     if report.user_background:
@@ -77,6 +91,10 @@ def report_to_markdown(report: AdvisorReport) -> str:
         f"h-index `{ac.h_index if ac.h_index is not None else 'N/A'}` | "
         f"近 24 个月新论文 `{len(ac.recent_papers_24m)}` 篇"
     )
+    if s.historical_topics or s.recent_topics:
+        lines.append(
+            f"- **方向演变标签**: `{' · '.join(s.historical_topics) or 'N/A'}` → `{' · '.join(s.recent_topics) or 'N/A'}`"
+        )
     lines.append(f"- **研究方向漂移 (Research Drift)**: {s.research_drift_summary}{_fmt_links(s.research_drift_urls)}")
     lines.append(
         f"- **学生一作结构**: `{CONCENTRATION_LABELS.get(ac.authorship.concentration_label, ac.authorship.concentration_label)}` — {ac.authorship.note}"
@@ -111,13 +129,20 @@ def report_to_markdown(report: AdvisorReport) -> str:
         )
     lines.append("")
 
-    lines.append("## 五、实验室生态与招生状态")
+    lines.append("## 五、实验室生态、组内核心学生与招生状态")
     lines.append(
         f"- **招生状态**: `{RECRUITING_LABELS.get(s.recruiting_status, s.recruiting_status)}` — {s.recruiting_summary}{_fmt_links(s.recruiting_urls)}"
     )
     lines.append(f"- **实验室生态**: {s.lab_ecosystem_summary}{_fmt_links(s.lab_urls)}")
     lines.append(f"- **在读学生画像**: {s.student_background_profile}")
     lines.append(f"- **毕业生去向**: {s.alumni_placement_summary}")
+    if s.star_students:
+        lines.append("")
+        lines.append("### 组内核心 / 明星学生")
+        for st in s.star_students:
+            name_md = f"[{st.name}]({st.homepage_url})" if st.homepage_url else st.name
+            work_str = f"；代表作：《{st.notable_work}》" if st.notable_work else ""
+            lines.append(f"- **{name_md}**（{st.role}，近24月一作 {st.recent_first_author_papers} 篇）：{st.highlight}{work_str}{_fmt_links(st.urls)}")
     if hp.pages:
         lines.append("- **已抓取页面**: " + ", ".join(f"[{p.page_type}]({p.url})" for p in hp.pages))
     lines.append("")

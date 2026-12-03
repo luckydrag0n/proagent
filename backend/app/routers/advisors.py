@@ -174,3 +174,66 @@ async def clear_cache(advisor_key: Optional[str] = Query(default=None)) -> dict:
     await db.init()
     await db.clear_raw_cache(advisor_key=advisor_key)
     return {"cleared": True, "advisor_key": advisor_key}
+
+
+@router.get("/avatar-proxy")
+async def avatar_proxy(url: str = Query(..., min_length=8, max_length=1000)) -> Response:
+    """Safely proxy public professor avatar images so frontend PNG share cards avoid CORS canvas taint."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    import httpx
+
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(status_code=400, detail="Invalid image URL")
+
+    host = parsed.hostname.lower()
+    if host in ("localhost", "127.0.0.1", "0.0.0.0", "::1") or host.endswith(".local"):
+        raise HTTPException(status_code=400, detail="Blocked host")
+
+    # Resolve hostname and reject private/loopback/link-local/metadata IPs (SSRF protection)
+    try:
+        infos = socket.getaddrinfo(host, None)
+        for info in infos:
+            ip_obj = ipaddress.ip_address(info[4][0])
+            if (
+                ip_obj.is_private
+                or ip_obj.is_loopback
+                or ip_obj.is_link_local
+                or ip_obj.is_multicast
+                or ip_obj.is_reserved
+            ):
+                raise HTTPException(status_code=400, detail="Blocked private IP")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="Unresolvable host")
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
+            resp = await client.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 AdvisorIntelAgent/1.0"},
+            )
+            if resp.status_code != 200:
+                raise HTTPException(status_code=404, detail="Avatar unavailable")
+            ctype = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
+            if not ctype.startswith("image/") or "svg" in ctype:
+                raise HTTPException(status_code=415, detail="Not a supported raster image")
+            content = resp.content
+            if len(content) > 2 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="Image too large")
+            return Response(
+                content=content,
+                media_type=ctype,
+                headers={
+                    "Cache-Control": "public, max-age=86400",
+                    "Access-Control-Allow-Origin": "*",
+                },
+            )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Failed to fetch avatar")

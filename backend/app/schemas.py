@@ -132,10 +132,29 @@ class CrawledPage(BaseModel):
     char_count: int = 0
 
 
+class AdvisorLinks(BaseModel):
+    homepage_url: Optional[str] = None
+    lab_url: Optional[str] = None
+    google_scholar_url: Optional[str] = None
+    github_url: Optional[str] = None
+    twitter_url: Optional[str] = None
+    email: Optional[str] = None
+
+
+class ExtractedPersonHint(BaseModel):
+    name: str
+    url: Optional[str] = None
+    role_hint: Optional[str] = None
+    context: Optional[str] = None
+
+
 class HomepageData(BaseModel):
     status: LayerState = "empty"
     message: str = ""
     discovered_homepage_url: Optional[str] = None
+    avatar_url: Optional[str] = None
+    links: AdvisorLinks = Field(default_factory=AdvisorLinks)
+    people_hints: List[ExtractedPersonHint] = Field(default_factory=list)
     pages: List[CrawledPage] = Field(default_factory=list)
     recruiting_snippets: List[str] = Field(default_factory=list)
     funding_sponsor_snippets: List[str] = Field(default_factory=list)
@@ -188,11 +207,32 @@ class ColdEmailHook(BaseModel):
     rationale: str
 
 
+class StarStudent(BaseModel):
+    name: str
+    role: str = "PhD Student"
+    homepage_url: Optional[str] = None
+    recent_first_author_papers: int = 0
+    highlight: str = ""
+    notable_work: Optional[str] = None
+    evidence_ids: List[str] = Field(default_factory=list)
+    urls: List[str] = Field(default_factory=list)
+
+
+CareerStage = Literal["junior_faculty", "mid_career", "senior_leader", "unknown"]
+
+
 class SynthesisOutput(BaseModel):
     synthesis_mode: Literal["llm", "deterministic_fallback"] = "llm"
     executive_summary: str = ""
     research_fit_score: Optional[int] = Field(default=None, ge=1, le=10)
     research_fit_rationale: str = ""
+
+    career_stage: CareerStage = "unknown"
+    career_stage_label: str = "未明确职级"
+    lab_size_estimate: str = "未检索到公开记录"
+    historical_topics: List[str] = Field(default_factory=list)
+    recent_topics: List[str] = Field(default_factory=list)
+
     research_drift_summary: str = ""
     research_drift_evidence_ids: List[str] = Field(default_factory=list)
     research_drift_urls: List[str] = Field(default_factory=list)
@@ -211,6 +251,7 @@ class SynthesisOutput(BaseModel):
     alumni_placement_summary: str = "未检索到公开记录"
     lab_evidence_ids: List[str] = Field(default_factory=list)
     lab_urls: List[str] = Field(default_factory=list)
+    star_students: List[StarStudent] = Field(default_factory=list)
 
     industry_and_moves_summary: str = "未检索到公开记录"
     has_dual_affiliation_signal: bool = False
@@ -246,6 +287,8 @@ class AdvisorReport(BaseModel):
     institution_input: str
     institution_normalized: str
     homepage_url: Optional[str] = None
+    avatar_url: Optional[str] = None
+    links: AdvisorLinks = Field(default_factory=AdvisorLinks)
     user_background: str = ""
     from_cache: bool = False
     generated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from app.schemas import EvidenceItem, RawAdvisorIntel, SynthesisOutput
 
@@ -101,6 +101,7 @@ def build_evidence_pool(raw: RawAdvisorIntel) -> List[EvidenceItem]:
 def hydrate_and_verify_urls(
     synthesis: SynthesisOutput,
     evidence_pool: List[EvidenceItem],
+    allowed_student_urls: Optional[Dict[str, str]] = None,
 ) -> SynthesisOutput:
     """
     Anti-hallucination enforcement:
@@ -108,6 +109,13 @@ def hydrate_and_verify_urls(
     drop fabricated IDs, and deterministically populate real verified URLs.
     """
     ev_map: Dict[str, EvidenceItem] = {e.evidence_id.upper(): e for e in evidence_pool}
+    all_real_urls = {e.url for e in evidence_pool}
+    student_url_by_name: Dict[str, str] = {}
+    if allowed_student_urls:
+        for k, v in allowed_student_urls.items():
+            if v:
+                student_url_by_name[k.strip().lower()] = v
+                all_real_urls.add(v)
 
     def resolve(ids: List[str]) -> tuple[List[str], List[str]]:
         valid_ids: List[str] = []
@@ -149,8 +157,15 @@ def hydrate_and_verify_urls(
         if resolved_urls:
             hook.paper_url = resolved_urls[0]
         else:
-            # Never trust an unverified paper_url from LLM
-            if hook.paper_url and hook.paper_url not in {e.url for e in evidence_pool}:
+            if hook.paper_url and hook.paper_url not in all_real_urls:
                 hook.paper_url = None
+
+    for st in synthesis.star_students:
+        st.evidence_ids, st.urls = resolve(st.evidence_ids)
+        matched_hint_url = student_url_by_name.get(st.name.strip().lower())
+        if matched_hint_url:
+            st.homepage_url = matched_hint_url
+        elif st.homepage_url and st.homepage_url not in all_real_urls:
+            st.homepage_url = None
 
     return synthesis

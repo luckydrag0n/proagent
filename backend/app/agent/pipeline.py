@@ -291,6 +291,8 @@ async def run_advisor_pipeline(
         institution_input=raw_intel.institution_input,
         institution_normalized=raw_intel.institution_normalized,
         homepage_url=raw_intel.homepage.discovered_homepage_url or raw_intel.homepage_url_input,
+        avatar_url=raw_intel.homepage.avatar_url,
+        links=raw_intel.homepage.links,
         user_background=user_background.strip(),
         from_cache=from_raw_cache,
         generated_at=datetime.now(timezone.utc).isoformat(),

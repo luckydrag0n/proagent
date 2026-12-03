@@ -223,3 +223,68 @@ def test_namesake_disambiguation_and_non_us_detection():
     assert "Distillation" in kept[0].title
 
 
+def test_v2_avatar_links_people_and_ssrf_guard():
+    from bs4 import BeautifulSoup
+    from app.collectors.homepage import (
+        _extract_avatar_from_soup,
+        _extract_links_and_email,
+        _extract_people_hints_from_markdown,
+    )
+    from app.schemas import StarStudent
+
+    html = """
+    <html><body>
+      <img src="/assets/logo-cmu.png" alt="CMU Logo" />
+      <img src="/images/aviral_portrait.jpg" alt="Aviral Kumar" class="rounded-full" />
+      <a href="https://scholar.google.com/citations?user=abc">Google Scholar</a>
+      <a href="https://github.com/aviralkumar2907">GitHub</a>
+      <a href="https://x.com/aviral_kumar2">Twitter</a>
+      <a href="/lab/">CMU AIRe Lab</a>
+      <a href="mailto:aviralku@andrew.cmu.edu">Email</a>
+    </body></html>
+    """
+    soup = BeautifulSoup(html, "lxml")
+    avatar = _extract_avatar_from_soup(soup, "https://aviralkumar2907.github.io/", "Aviral Kumar")
+    assert avatar == "https://aviralkumar2907.github.io/images/aviral_portrait.jpg"
+
+    links_raw = [(a.get_text(strip=True), a["href"] if a["href"].startswith(("http", "mailto:")) else f"https://aviralkumar2907.github.io{a['href']}") for a in soup.find_all("a", href=True)]
+    links = _extract_links_and_email(links_raw, "", "https://aviralkumar2907.github.io/")
+    assert links.google_scholar_url == "https://scholar.google.com/citations?user=abc"
+    assert links.github_url == "https://github.com/aviralkumar2907"
+    assert links.twitter_url == "https://x.com/aviral_kumar2"
+    assert links.lab_url == "https://aviralkumar2907.github.io/lab"
+    assert links.email == "aviralku@andrew.cmu.edu"
+
+    people_md = """
+    ## PhD Students
+    - [Zhiyuan Liu](https://zhiyuan.github.io/) — working on World Models
+    - [Alice Chen](https://alicechen.dev) — NeurIPS Oral
+    """
+    hints = _extract_people_hints_from_markdown(people_md, "https://example.edu/people", "Test Prof", "people")
+    assert len(hints) == 2
+    assert hints[0].name == "Zhiyuan Liu"
+    assert hints[0].role_hint == "PhD Student"
+    assert hints[0].url == "https://zhiyuan.github.io/"
+
+    # Verify star student URL anti-hallucination
+    syn = SynthesisOutput(
+        star_students=[
+            StarStudent(name="Zhiyuan Liu", role="PhD", homepage_url="https://fake.bad/url"),
+            StarStudent(name="Unknown Bob", role="PhD", homepage_url="https://hallucinated.site/bob"),
+        ]
+    )
+    hydrated = hydrate_and_verify_urls(
+        syn,
+        [],
+        allowed_student_urls={"zhiyuan liu": "https://zhiyuan.github.io/"},
+    )
+    assert hydrated.star_students[0].homepage_url == "https://zhiyuan.github.io/"
+    assert hydrated.star_students[1].homepage_url is None
+
+    # Verify SSRF protection blocks localhost
+    with TestClient(app) as client:
+        resp = client.get("/api/avatar-proxy", params={"url": "http://127.0.0.1:8000/secret.png"})
+        assert resp.status_code == 400
+
+
+

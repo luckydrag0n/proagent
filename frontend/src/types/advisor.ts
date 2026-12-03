@@ -96,10 +96,29 @@ export interface CrawledPage {
   char_count: number
 }
 
+export interface AdvisorLinks {
+  homepage_url?: string | null
+  lab_url?: string | null
+  google_scholar_url?: string | null
+  github_url?: string | null
+  twitter_url?: string | null
+  email?: string | null
+}
+
+export interface ExtractedPersonHint {
+  name: string
+  url?: string | null
+  role_hint?: string | null
+  context?: string | null
+}
+
 export interface HomepageData {
   status: LayerState
   message: string
   discovered_homepage_url?: string | null
+  avatar_url?: string | null
+  links?: AdvisorLinks
+  people_hints?: ExtractedPersonHint[]
   pages: CrawledPage[]
   recruiting_snippets: string[]
   funding_sponsor_snippets: string[]
@@ -112,6 +131,7 @@ export interface WebSignalItem {
   snippet: string
   published_date?: string | null
   source_domain?: string | null
+  institution_verified?: boolean
 }
 
 export interface WebSignalsData {
@@ -143,11 +163,29 @@ export interface ColdEmailHook {
   rationale: string
 }
 
+export interface StarStudent {
+  name: string
+  role: string
+  homepage_url?: string | null
+  recent_first_author_papers: number
+  highlight: string
+  notable_work?: string | null
+  evidence_ids: string[]
+  urls: string[]
+}
+
+export type CareerStage = 'junior_faculty' | 'mid_career' | 'senior_leader' | 'unknown'
+
 export interface SynthesisOutput {
   synthesis_mode: 'llm' | 'deterministic_fallback'
   executive_summary: string
   research_fit_score?: number | null
   research_fit_rationale: string
+  career_stage?: CareerStage
+  career_stage_label?: string
+  lab_size_estimate?: string
+  historical_topics?: string[]
+  recent_topics?: string[]
   research_drift_summary: string
   research_drift_evidence_ids: string[]
   research_drift_urls: string[]
@@ -163,6 +201,7 @@ export interface SynthesisOutput {
   alumni_placement_summary: string
   lab_evidence_ids: string[]
   lab_urls: string[]
+  star_students?: StarStudent[]
   industry_and_moves_summary: string
   has_dual_affiliation_signal: boolean
   industry_evidence_ids: string[]
@@ -192,6 +231,8 @@ export interface AdvisorReport {
   institution_input: string
   institution_normalized: string
   homepage_url?: string | null
+  avatar_url?: string | null
+  links?: AdvisorLinks
   user_background: string
   from_cache: boolean
   generated_at: string
