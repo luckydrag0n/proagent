@@ -221,9 +221,9 @@ async def collect_web_signals(
         cat = _classify_signal(url, title, snippet, default_cat)
 
         # Anti-namesake guard:
-        # Industry dual-role / startup / career-move hits MUST explicitly connect to the target institution;
-        # otherwise famous namesakes (e.g. startup CEOs sharing a common Romanized name) contaminate the profile.
-        if not inst_ok and cat in ("industry_dual_role", "career_move", "general_news"):
+        # Require explicit target-institution mention for all web signals except dedicated grad-admissions forums.
+        is_grad_forum = "reddit.com" in domain or "thegradcafe" in domain
+        if not inst_ok and not is_grad_forum:
             filtered_namesakes += 1
             continue
 
