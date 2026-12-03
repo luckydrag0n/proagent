@@ -17,11 +17,11 @@ interface InputPanelProps {
   onStartBatch: (advisors: AdvisorInput[], forceRefresh: boolean) => void
 }
 
-const SAMPLE_BATCH_TEXT = `Aviral Kumar, CMU, https://aviralkumar2907.github.io/
-Sergey Levine, UC Berkeley, https://people.eecs.berkeley.edu/~svlevine/`
+const SAMPLE_BATCH_TEXT = `Kaiming He, MIT
+Fei-Fei Li, Stanford`
 
 const SAMPLE_BACKGROUND =
-  '做过 RLHF data mixing、离线强化学习与长程信用分配，关注 World Model、推理时扩展与具身决策底层架构。'
+  '格式示例：做过计算机视觉与多模态表征学习，有图像生成与高效微调相关项目经验，关注视觉基础模型与通用智能体方向，计划申请 Fall 2027 PhD。'
 
 function parseBatchLines(text: string): AdvisorInput[] {
   const results: AdvisorInput[] = []
@@ -160,7 +160,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
           >
             <Wand2 className="h-3.5 w-3.5 text-blue-600" />
-            填入两位示例教授
+            填入格式示例
           </button>
           <input
             ref={fileInputRef}
@@ -195,7 +195,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
                   type="text"
                   value={singleName}
                   onChange={(e) => setSingleName(e.target.value)}
-                  placeholder="例如: Aviral Kumar"
+                  placeholder="英文/拼音全名，如: Kaiming He"
                   className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
                 />
               </div>
@@ -208,20 +208,24 @@ export const InputPanel: React.FC<InputPanelProps> = ({
                   type="text"
                   value={singleInst}
                   onChange={(e) => setSingleInst(e.target.value)}
-                  placeholder="例如: CMU / UC Berkeley"
+                  placeholder="简称或全称，如: MIT / Stanford / SJTU"
                   className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
                 />
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="advisor-url" className="mb-1 block text-xs font-medium text-slate-700">
-                  个人或实验室主页 URL <span className="font-normal text-slate-400">(可选，留空自动搜索发现)</span>
+                  个人或实验室主页 URL{' '}
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                    非必填
+                  </span>
+                  <span className="ml-1 font-normal text-slate-400">可完全留空，系统会自动搜索定位</span>
                 </label>
                 <input
                   id="advisor-url"
                   type="url"
                   value={singleUrl}
                   onChange={(e) => setSingleUrl(e.target.value)}
-                  placeholder="https://aviralkumar2907.github.io/"
+                  placeholder="无需填写；仅在同名难区分或已知精确主页时可选填入 https://..."
                   className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
                 />
               </div>
@@ -230,7 +234,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <label htmlFor="batch-textarea" className="text-xs font-medium text-slate-700">
-                  批量导师名单（每行一位：<code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">姓名, 学校, [可选主页URL]</code>）
+                  批量导师名单（每行：<code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">姓名, 学校</code>，第 3 列主页链接非必填可直接省略）
                 </label>
                 <span className="font-mono text-xs text-slate-500">已识别 {parsedCount} 位</span>
               </div>
@@ -239,7 +243,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
                 rows={5}
                 value={batchText}
                 onChange={(e) => setBatchText(e.target.value)}
-                placeholder={`Aviral Kumar, CMU, https://aviralkumar2907.github.io/\nSergey Levine, UC Berkeley\nChelsea Finn, Stanford`}
+                placeholder={`Kaiming He, MIT\nFei-Fei Li, Stanford\nGeoffrey Hinton, University of Toronto`}
                 className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 font-mono text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
               />
             </div>
@@ -251,14 +255,17 @@ export const InputPanel: React.FC<InputPanelProps> = ({
           <div>
             <label htmlFor="user-background" className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-700">
               <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-              个人研究背景与兴趣 <span className="font-normal text-slate-400">(可选，用于 Fit 评分与套磁切入点)</span>
+              个人研究背景与兴趣{' '}
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                非必填
+              </span>
             </label>
             <textarea
               id="user-background"
               rows={3}
               value={userBackground}
               onChange={(e) => onUserBackgroundChange(e.target.value)}
-              placeholder="例如：做过 RLHF data mixing 和长程信用分配，关注 World Model 与底层架构..."
+              placeholder="可简述你的研究方向、代表项目与目标领域（例如：做过计算机视觉与多模态检索，关注高效推理或 3D 生成，申请 Fall 2027 PhD），用于生成 Fit 评分与套磁切入点..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
             />
           </div>

@@ -215,7 +215,7 @@ export const CompareTable: React.FC<CompareTableProps> = ({
               onClick={onRunDemo}
               className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              立即试跑示例（Aviral Kumar, CMU + Sergey Levine, UC Berkeley）
+              立即试跑示例（Kaiming He, MIT + Fei-Fei Li, Stanford）
             </button>
           )}
         </div>

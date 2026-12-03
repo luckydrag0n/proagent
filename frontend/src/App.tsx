@@ -146,21 +146,19 @@ export function App() {
   const handleRunDemo = () => {
     const sampleBg =
       userBackground.trim() ||
-      '做过 RLHF data mixing、离线强化学习与长程信用分配，关注 World Model、推理时扩展与具身决策底层架构。'
+      '做过计算机视觉与多模态表征学习，有图像生成与高效微调相关项目经验，关注视觉基础模型与通用智能体方向，计划申请 Fall 2027 PhD。'
     if (!userBackground.trim()) {
       handleBackgroundChange(sampleBg)
     }
     void handleStartBatch(
       [
         {
-          name: 'Aviral Kumar',
-          institution: 'CMU',
-          homepage_url: 'https://aviralkumar2907.github.io/',
+          name: 'Kaiming He',
+          institution: 'MIT',
         },
         {
-          name: 'Sergey Levine',
-          institution: 'UC Berkeley',
-          homepage_url: 'https://people.eecs.berkeley.edu/~svlevine/',
+          name: 'Fei-Fei Li',
+          institution: 'Stanford',
         },
       ],
       false,

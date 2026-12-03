@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     rate_limit_per_hour: int = 20
     max_batch_size: int = 15
+    admin_token: str = ""
 
     @property
     def resolved_db_path(self) -> Path:

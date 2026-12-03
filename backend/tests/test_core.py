@@ -312,5 +312,39 @@ def test_v2_avatar_links_people_and_ssrf_guard():
     assert sjtu_score > random_blog_score + 6.0
 
 
+@pytest.mark.asyncio
+async def test_search_logs_and_admin_guard(tmp_path: Path):
+    db = CacheDB(db_path=tmp_path / "logs.db")
+    await db.init()
+    await db.log_search(
+        client_ip="1.2.3.4",
+        advisor_name="Kaiming He",
+        institution_input="MIT",
+        institution_normalized="Massachusetts Institute of Technology",
+        from_cache=False,
+        duration_ms=4200,
+    )
+    await db.log_search(
+        client_ip="5.6.7.8",
+        advisor_name="Kaiming He",
+        institution_input="MIT",
+        institution_normalized="Massachusetts Institute of Technology",
+        from_cache=True,
+        duration_ms=50,
+    )
+    analytics = await db.get_search_analytics()
+    assert analytics["summary"]["total_searches"] == 2
+    assert analytics["summary"]["unique_ips"] == 2
+    assert analytics["summary"]["cache_hits"] == 1
+    assert analytics["top_advisors"][0]["advisor_name"] == "Kaiming He"
+    assert analytics["top_advisors"][0]["count"] == 2
+
+    # Admin endpoints MUST return 403 when ADMIN_TOKEN is unset or invalid
+    with TestClient(app) as client:
+        assert client.get("/api/admin/search-logs").status_code == 403
+        assert client.get("/api/admin/dashboard?token=wrong").status_code == 403
+
+
+
 
 

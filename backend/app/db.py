@@ -58,6 +58,26 @@ class CacheDB:
             await db.execute(
                 "CREATE INDEX IF NOT EXISTS idx_reports_generated_at ON advisor_reports(generated_at DESC)"
             )
+            await db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS search_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    searched_at TEXT NOT NULL,
+                    client_ip TEXT NOT NULL,
+                    advisor_name TEXT NOT NULL,
+                    institution_input TEXT NOT NULL,
+                    institution_normalized TEXT NOT NULL,
+                    homepage_url_provided TEXT NOT NULL DEFAULT '',
+                    user_background_preview TEXT NOT NULL DEFAULT '',
+                    from_cache INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'ok',
+                    duration_ms INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
+            await db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_search_logs_at ON search_logs(searched_at DESC)"
+            )
             await db.commit()
 
     async def get_raw_intel(self, advisor_key: str) -> Optional[RawAdvisorIntel]:
@@ -172,3 +192,105 @@ class CacheDB:
             else:
                 await db.execute("DELETE FROM raw_intel_cache")
             await db.commit()
+
+    async def log_search(
+        self,
+        *,
+        client_ip: str,
+        advisor_name: str,
+        institution_input: str,
+        institution_normalized: str,
+        homepage_url_provided: str = "",
+        user_background_preview: str = "",
+        from_cache: bool = False,
+        status: str = "ok",
+        duration_ms: int = 0,
+    ) -> None:
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute(
+                """
+                INSERT INTO search_logs (
+                    searched_at, client_ip, advisor_name, institution_input,
+                    institution_normalized, homepage_url_provided, user_background_preview,
+                    from_cache, status, duration_ms
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    datetime.now(timezone.utc).isoformat(),
+                    client_ip[:64],
+                    advisor_name.strip()[:120],
+                    institution_input.strip()[:120],
+                    institution_normalized.strip()[:160],
+                    (homepage_url_provided or "").strip()[:300],
+                    (user_background_preview or "").strip()[:240],
+                    1 if from_cache else 0,
+                    status[:32],
+                    max(0, int(duration_ms)),
+                ),
+            )
+            await db.commit()
+
+    async def get_search_analytics(self, limit: int = 200) -> dict:
+        async with aiosqlite.connect(self.db_path) as db:
+            async with db.execute(
+                "SELECT COUNT(*), COUNT(DISTINCT client_ip), SUM(from_cache) FROM search_logs"
+            ) as cur:
+                row = await cur.fetchone()
+                total_searches = int((row[0] if row else 0) or 0)
+                unique_ips = int((row[1] if row else 0) or 0)
+                cache_hits = int((row[2] if row else 0) or 0)
+
+            async with db.execute(
+                """
+                SELECT advisor_name, institution_normalized, COUNT(*) as cnt
+                FROM search_logs
+                GROUP BY LOWER(advisor_name), LOWER(institution_normalized)
+                ORDER BY cnt DESC
+                LIMIT 20
+                """
+            ) as cur:
+                top_rows = await cur.fetchall()
+                top_advisors = [
+                    {"advisor_name": r[0], "institution": r[1], "count": int(r[2])}
+                    for r in top_rows
+                ]
+
+            async with db.execute(
+                """
+                SELECT id, searched_at, client_ip, advisor_name, institution_input,
+                       institution_normalized, homepage_url_provided, user_background_preview,
+                       from_cache, status, duration_ms
+                FROM search_logs
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ) as cur:
+                log_rows = await cur.fetchall()
+                logs = [
+                    {
+                        "id": r[0],
+                        "searched_at": r[1],
+                        "client_ip": r[2],
+                        "advisor_name": r[3],
+                        "institution_input": r[4],
+                        "institution_normalized": r[5],
+                        "homepage_url_provided": r[6],
+                        "user_background_preview": r[7],
+                        "from_cache": bool(r[8]),
+                        "status": r[9],
+                        "duration_ms": int(r[10]),
+                    }
+                    for r in log_rows
+                ]
+
+        return {
+            "summary": {
+                "total_searches": total_searches,
+                "unique_ips": unique_ips,
+                "cache_hits": cache_hits,
+            },
+            "top_advisors": top_advisors,
+            "logs": logs,
+        }
