@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import json
+import re
+from typing import List, Optional
+
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
+
+from app.agent.pipeline import run_advisor_pipeline, stream_batch_pipeline
+from app.config import get_settings
+from app.db import CacheDB
+from app.exporters import report_to_markdown, reports_to_csv
+from app.schemas import AdvisorInput, AdvisorReport, BatchAnalyzeRequest
+
+router = APIRouter(prefix="/api", tags=["advisors"])
+
+
+class CsvExportRequest(BaseModel):
+    report_ids: List[str] = Field(default_factory=list, description="Leave empty to export all saved reports")
+
+
+@router.get("/health")
+async def health_check() -> dict:
+    settings = get_settings()
+    return {
+        "status": "ok",
+        "llm_configured": settings.is_llm_configured,
+        "llm_model": settings.llm_model if settings.is_llm_configured else None,
+        "providers": {
+            "openalex_api_key": bool(settings.openalex_api_key.strip()),
+            "tavily_api_key": bool(settings.tavily_api_key.strip()),
+            "jina_api_key": bool(settings.jina_api_key.strip()),
+            "firecrawl_api_key": bool(settings.firecrawl_api_key.strip()),
+            "semantic_scholar_api_key": bool(settings.semantic_scholar_api_key.strip()),
+        },
+    }
+
+
+@router.post("/analyze", response_model=AdvisorReport)
+async def analyze_single(
+    advisor: AdvisorInput,
+    user_background: str = Query(default=""),
+    force_refresh: bool = Query(default=False),
+) -> AdvisorReport:
+    db = CacheDB()
+    return await run_advisor_pipeline(
+        advisor=advisor,
+        user_background=user_background,
+        force_refresh=force_refresh,
+        db=db,
+    )
+
+
+@router.post("/analyze/stream")
+async def analyze_batch_stream(req: BatchAnalyzeRequest) -> StreamingResponse:
+    db = CacheDB()
+
+    async def event_generator():
+        async for ev in stream_batch_pipeline(
+            advisors=req.advisors,
+            user_background=req.user_background,
+            force_refresh=req.force_refresh,
+            db=db,
+        ):
+            payload = ev.model_dump_json()
+            yield f"event: {ev.event_type}\ndata: {payload}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/reports", response_model=List[AdvisorReport])
+async def list_reports(limit: int = Query(default=100, ge=1, le=500)) -> List[AdvisorReport]:
+    db = CacheDB()
+    await db.init()
+    return await db.list_reports(limit=limit)
+
+
+@router.get("/reports/{report_id}", response_model=AdvisorReport)
+async def get_report(report_id: str) -> AdvisorReport:
+    db = CacheDB()
+    await db.init()
+    report = await db.get_report(report_id)
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    return report
+
+
+@router.delete("/reports/{report_id}")
+async def delete_report(report_id: str) -> dict:
+    db = CacheDB()
+    await db.init()
+    deleted = await db.delete_report(report_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Report not found")
+    return {"deleted": True, "report_id": report_id}
+
+
+@router.get("/reports/{report_id}/export/markdown")
+async def export_report_markdown(report_id: str) -> Response:
+    db = CacheDB()
+    await db.init()
+    report = await db.get_report(report_id)
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    md = report_to_markdown(report)
+    safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", f"{report.name}_{report.institution_input}").strip("_")
+    return PlainTextResponse(
+        content=md,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_intel.md"'},
+    )
+
+
+@router.post("/reports/export/csv")
+async def export_reports_csv(req: CsvExportRequest) -> Response:
+    db = CacheDB()
+    await db.init()
+    all_reports = await db.list_reports(limit=500)
+    if req.report_ids:
+        wanted = set(req.report_ids)
+        selected = [r for r in all_reports if r.report_id in wanted]
+    else:
+        selected = all_reports
+    csv_text = reports_to_csv(selected)
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="advisor_comparison_matrix.csv"'},
+    )
+
+
+@router.delete("/cache")
+async def clear_cache(advisor_key: Optional[str] = Query(default=None)) -> dict:
+    db = CacheDB()
+    await db.init()
+    await db.clear_raw_cache(advisor_key=advisor_key)
+    return {"cleared": True, "advisor_key": advisor_key}
